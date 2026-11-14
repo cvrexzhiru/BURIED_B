@@ -10,11 +10,12 @@
 - 코드의 "Oxygen"과 기획의 "연료"는 같은 개념이다. 이름 변경은 내가 승인하기 전까지 하지 않는다.
 - 퍼즐(P1 단서 수집, P2 양철통, P3 덮개 점검, P4 자물쇠)은 확정이나 핵심 시스템 완료 전에는 범위 밖이다.
 
-## 현재 씬의 손과 라이터 (확정)
-- 기존 손 = XR Origin (VR) > Camera Offset > XR Controller Right. 자식으로 컨트롤러 모델(UniversalController)과 Lighter가 있다.
-- XR Controller 루트는 컨트롤러 추적과 입력의 기준일 수 있으므로 삭제하지 않는다. 제거 대상은 컨트롤러 시각 모델과 기존 Lighter다.
-- ReplayBaseLinePhysicalHand는 VirtualGrasp 에셋 프리팹을 그대로 가져온 것이다. 원본 프리팹은 수정하지 않는다.
-- 현재 프로젝트에는 실제 라이터 모델이 없고, Unity Asset Store에서 가져올 예정이다.
+## 현재 씬의 손과 라이터 (2026-11-15, main b6dc6be 저장본 기준)
+- 활성 씬은 Assets/Scenes/SampleScene.unity다. 저장본에는 XR Origin (VR) > Camera Offset > XR Controller Right 계층이 없다.
+- 씬에는 XR Device Simulator와 VirtualGrasp SDK 원본 ReplayBaseLinePhysicalHand 프리팹 인스턴스가 있다. 이 프리팹에는 내부 Origin, Main Camera, AudioListener가 있으며 MyVirtualGrasp는 Replay 모드이고 Primary Sensor Profile은 비어 있다. 따라서 현재 구성을 라이브 XRI 컨트롤러 손 리그로 간주하지 않는다.
+- 씬의 해당 인스턴스는 VG 기본 GleechiRig 메시를 사용하고, SkinnedMeshRenderer 재질에는 PolyOne Free VR Hands_M 씬 인스턴스 Override가 있다.
+- 저장된 씬에서는 UniversalController와 컨트롤러 자식 Lighter를 확인하지 못했다. Lighter_FBX는 컨트롤러 자식이 아닌 별도 씬 오브젝트이며 원본 모델은 Assets/devotid/Lighter/Models/Lighter_FBX.FBX에 있다.
+- 향후 XR Origin/컨트롤러 계층을 추가하더라도 XR Controller 루트는 추적과 입력의 기준일 수 있으므로 삭제하지 않는다. SDK 원본 프리팹은 수정하지 않고 프로젝트 소유 Prefab Variant로 변경한다.
 
 ## 작업 원칙
 1. 추측하지 말고, 확인되지 않은 것은 "확인 필요"라고 말하고 질문한다.
