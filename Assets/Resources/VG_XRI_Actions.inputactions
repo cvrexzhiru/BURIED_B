@@ -11,7 +11,7 @@
                     "type": "Value",
                     "id": "ee30aa2e-df87-4bee-a3d4-90c873265647",
                     "expectedControlType": "Vector3",
-                    "processors": "",
+                    "processors": "pcSimulatorHandPosition(rightHand=false)",
                     "interactions": "",
                     "initialStateCheck": true
                 },
@@ -56,7 +56,7 @@
                     "type": "Value",
                     "id": "831e7e8b-a736-4b86-b10e-c716947441e6",
                     "expectedControlType": "Vector3",
-                    "processors": "",
+                    "processors": "pcSimulatorHandPosition(rightHand=true)",
                     "interactions": "",
                     "initialStateCheck": true
                 },
