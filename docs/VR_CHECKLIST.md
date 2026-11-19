@@ -1,5 +1,31 @@
 # VR 검증 체크리스트
 
+## 단계 2 보완: Quest OpenXR 추적 리그 — [VR 검증 필요]
+
+Standalone OpenXR Loader와 Meta Quest Touch Plus 프로필이 활성화되어 있다. Standalone의 XR Plug-in Management `Initialize XR on Startup`은 켜져 있다. `SampleScene`의 계층은 `XRRig > Camera Offset > ReplayBaseLinePhysicalHand_BURIED`이며, 기존 카메라에는 XRI 기본 입력 액션을 참조하는 `TrackedPoseDriver`가 연결되어 있다. 카메라는 회전 추적만 수행한다. VirtualGrasp가 컨트롤러 포즈를 손목/손 리그로 전달하는지는 Quest에서 직접 확인한다.
+
+### PC 확인
+
+1. Unity에서 `Assets/Scenes/SampleScene.unity`를 열고 컴파일 상태가 완료인지 확인한다.
+   - 정상 기준: 컴파일 실패가 없고 Hierarchy에 `XRRig > Camera Offset > ReplayBaseLinePhysicalHand_BURIED`가 보인다.
+2. Play를 시작해 SampleScene이 로드되는지 확인한 뒤 Play를 정지한다.
+   - 정상 기준: Play 진입/정지가 되며 새 컴파일 오류가 없다. 이 확인만으로 컨트롤러 추적은 검증된 것으로 보지 않는다.
+
+### Quest 3S 확인
+
+1. Quest 3S를 USB Link 또는 Air Link로 PC에 연결하고 Meta Link 앱에서 헤드셋이 연결되어 사용 가능 상태인지 확인한다. Unity Editor의 Play를 시작한다.
+   - 정상 기준: 헤드셋에 Meta 홈 화면만 남지 않고 BURIED SampleScene이 표시된다.
+2. 고개를 천천히 좌우와 위아래로 움직인다.
+   - 정상 기준: 화면 시점이 자연스럽게 회전한다. 플레이어 위치 이동은 추가하지 않았으므로 이동하지 않아야 한다.
+3. Unity Editor의 Hierarchy에서 `XRRig > Camera Offset > ReplayBaseLinePhysicalHand_BURIED > GleechiRig > GleechiHandRig`를 펼친다. 각 `Wrist_L`과 `Wrist_R`을 선택해 둔 상태에서 한 번에 한 컨트롤러만 천천히 움직이고 회전한다.
+   - 정상 기준: 왼쪽 컨트롤러는 왼손, 오른쪽 컨트롤러는 오른손만 따라간다. Hierarchy에서 해당 손목 Transform이 바뀌고 헤드셋에서 손 메시도 같이 움직인다. 프리팹 루트는 추적 중 고정되어 있어야 하며 손이 순간이동하거나 좌우가 뒤바뀌지 않아야 한다.
+4. 같은 동작을 반대쪽 컨트롤러에도 반복하고 Unity Console의 새 오류를 확인한다.
+   - 정상 기준: 좌우 대응이 유지되고 Missing Reference, 입력 액션 누락, OpenXR 초기화 오류가 없다.
+5. 확인이 끝나면 Unity Editor에서 Play를 정지한다.
+   - 정상 기준: Play가 정지하고 씬이 dirty 상태로 남지 않는다. 산소가 약 83초 후 소진되기 전에 확인을 마친다.
+
+실제 Quest 결과를 확인한 뒤에만 이 항목을 [VR 검증 완료]로 바꾼다. 확인 결과(좌/우 추적, 시점 회전, Console)를 개발 로그에 기록한다.
+
 ## 단계 2: PC 시뮬레이터 손 입력과 경계
 
 손 위치는 `VG_XRI_Actions`의 PositionLeft/PositionRight 액션에서 처리한다. 현재 `Wrist_L/Wrist_R` 앵커에서 PC 손 시작 오프셋을 잡고 BoxCollider 로컬 좌표로 손목 점을 제한한다. PC Play 캡처에서 양손 메시가 보이며 W는 왼손만, UpArrow는 오른손만 움직였다. 입력 후 손은 Game View상 먼 쪽 끝벽에 매우 가까워 보였다. 렌더러 bounds는 PC Play 중 관 영역으로 임시 확장되고 종료 시 복원된다. Transform 저장값은 실행 중 유지된다. VG primary sensor origin 참조는 null이고 VG 컨트롤러 프로필 Origin 이름은 `XRRig`이며 씬에는 해당 오브젝트가 없다. 손의 시작 포즈가 의도한 위치인지, 메시 전체의 벽 비접촉과 경계, 모든 방향 입력은 아직 확인이 필요하다.

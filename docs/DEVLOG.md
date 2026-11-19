@@ -1,5 +1,13 @@
 # 개발 로그
 
+## 2026-11-19 — 단계 2 보완: Quest OpenXR 추적 리그
+
+- 상태: [PC 검증 완료] (Unity 컴파일 실패 없이 SampleScene Play 진입·정지 확인) / [VR 검증 필요]
+- 한 일: Standalone XR Manager에 기존 OpenXR Loader를 연결하고 Standalone OpenXR Meta Quest Touch Plus 프로필을 활성화했다. Standalone의 `XRGeneralSettings.m_InitManagerOnStart`는 기존 설정이 `true`였다. SampleScene에 XRRig/XROrigin과 Camera Offset을 구성하고, 카메라가 손 프리팹 인스턴스 안에 있어 손 루트의 기존 좌표 회전을 유지하도록 프로젝트 소유 `ReplayBaseLinePhysicalHand_BURIED` 인스턴스를 Camera Offset 아래에 두었다. 기존 카메라를 XROrigin의 카메라로 지정하고 `TrackedPoseDriver`를 추가해 XRI 기본 입력 액션의 회전/Tracking State 참조를 연결했다. 카메라는 RotationOnly로 설정했으며 플레이어 이동은 추가하지 않았다. Play 진입 후 SampleScene 로딩과 정지를 확인했고, Play 실행 중 컴파일 실패 및 새 Console 오류는 없었다. 손목 Transform이 실행 중 갱신되는 것을 조회했다.
+- 확인하지 못한 것: 실제 Quest 3S에서 OpenXR 영상이 BURIED 씬으로 나오는지, 헤드 회전 및 좌우 Touch Plus 컨트롤러가 손 메시와 각각 대응하는지 확인하지 않았다. PC에서는 XR Device Simulator의 컨트롤러 입력을 조작하지 않았으므로 손목 갱신을 실제 컨트롤러 추적 결과로 판정하지 않는다. Console 경고 2건은 집계됐지만 로그 버퍼가 넘쳐 문구를 확인하지 못했다. Play 후 씬은 dirty가 아니며 정지 상태다.
+- 다음 할 일: Quest 3S 대여 세션에서 `docs/VR_CHECKLIST.md` 단계 2 보완 항목을 순서대로 수행해 카메라 회전, 왼손/오른손 각각의 컨트롤러 추적, Console 오류를 확인한다.
+- 변경 파일: `Assets/Scenes/SampleScene.unity`, `Assets/XR/XRGeneralSettingsPerBuildTarget.asset`, `Assets/XR/Settings/OpenXRPackageSettings.asset`, 이 문서와 `docs/VR_CHECKLIST.md`. OpenXRPackageSettings는 Unity 자동 갱신 파일이다.
+
 ## 2026-11-15 — 단계 2: PC 시뮬레이터 손 입력과 경계
 
 - 상태: [VR 검증 필요] (PC에서 양손 가시성과 좌우 키 분리는 확인, 손 시작 위치/벽 비접촉/전체 메시 경계는 추가 확인 필요)
