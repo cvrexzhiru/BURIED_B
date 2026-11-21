@@ -3,24 +3,51 @@ using UnityEngine.InputSystem;
 
 public class LighterController : MonoBehaviour
 {
-    public Light lighterFlame;
-    public OxygenManager oxygenManager;
-    public float oxygenDrainWhileLit = 1.5f;
+    [Header("Ï†êÌôî ÏÑ§Ï†ï")]
+    [SerializeField] private Light lighterFlame;
+    [SerializeField, Min(0f)] private float litIntensity = 1.5f;
 
-    private bool isLit = false;
-    // √÷Ω≈ Starter Assets¿« Trigger æ◊º«¿ª ø¨∞·«“ ∫Øºˆ
-    public InputActionReference toggleAction;
+    [Header("Ïó∞Î£å ÏÜåÎ™®")]
+    [SerializeField] private OxygenManager oxygenManager;
+    [SerializeField, Min(0f)] private float oxygenDrainWhileLit = 1.5f;
 
-    void OnEnable() => toggleAction.action.performed += Toggle;
-    void OnDisable() => toggleAction.action.performed -= Toggle;
+    [Header("Ï†êÌôî ÏûÖÎ†•")]
+    [SerializeField] private InputActionReference toggleAction;
 
-    void Toggle(InputAction.CallbackContext ctx)
+    private bool isLit;
+
+    private void OnEnable()
     {
-        isLit = !isLit;
-        lighterFlame.intensity = isLit ? 1.5f : 0f;
+        if (toggleAction != null && toggleAction.action != null)
+            toggleAction.action.performed += Toggle;
+
+        ApplyFlameState();
     }
 
-    void Update()
+    private void OnDisable()
+    {
+        if (toggleAction != null && toggleAction.action != null)
+            toggleAction.action.performed -= Toggle;
+    }
+
+    private void Toggle(InputAction.CallbackContext context)
+    {
+        SetLit(!isLit);
+    }
+
+    public void SetLit(bool lit)
+    {
+        isLit = lit;
+        ApplyFlameState();
+    }
+
+    private void ApplyFlameState()
+    {
+        if (lighterFlame != null)
+            lighterFlame.intensity = isLit ? litIntensity : 0f;
+    }
+
+    private void Update()
     {
         if (isLit && oxygenManager != null)
             oxygenManager.AddPenalty(oxygenDrainWhileLit * Time.deltaTime);
