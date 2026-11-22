@@ -1242,6 +1242,7 @@ MonoBehaviour:
     gripPose: {fileID: 0}
     lighterLocalPosition: {x: 0, y: 0, z: 0}
     lighterLocalEulerAngles: {x: 0, y: 0, z: 0}
+    coffinUpGripOffset: 0.04
   rightHand:
     motionAnchor: {fileID: 221214849}
     handRenderers:
@@ -1249,10 +1250,13 @@ MonoBehaviour:
     gripPose: {fileID: 0}
     lighterLocalPosition: {x: 0, y: 0, z: 0}
     lighterLocalEulerAngles: {x: 0, y: 0, z: 0}
+    coffinUpGripOffset: 0.04
   grabDistance: 0.05
   palmInteractionRadius: 0.025
   fingerInteractionRadius: 0.01
   releaseKey: 20
+  alignLongAxisToCoffinUp: 1
+  lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
   leftGrabAction: {fileID: 0}
   rightGrabAction: {fileID: 0}
   lighterBody: {fileID: 631489544}
@@ -1519,6 +1523,7 @@ MonoBehaviour:
   handMoveSpeed: 0.3
   handRotationSpeed: 90
   handRotationSmoothTime: 0.08
+  simulatedHandMaxSpeed: 1.5
   wristPitchLimit: 35
   wristYawLimit: 45
   wristRollLimit: 60
