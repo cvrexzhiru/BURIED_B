@@ -1249,7 +1249,9 @@ MonoBehaviour:
     gripPose: {fileID: 0}
     lighterLocalPosition: {x: 0, y: 0, z: 0}
     lighterLocalEulerAngles: {x: 0, y: 0, z: 0}
-  grabDistance: 0.25
+  grabDistance: 0.05
+  palmInteractionRadius: 0.025
+  fingerInteractionRadius: 0.01
   releaseKey: 20
   leftGrabAction: {fileID: 0}
   rightGrabAction: {fileID: 0}
@@ -1511,9 +1513,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PcSimulatorHandControls
   playArea: {fileID: 430681784}
-  boundaryMargin: 0.05
-  handBoundaryClearance: 0.035
-  forearmBoundaryRadius: 0.05
+  boundaryMargin: 0.02
+  handBoundaryClearance: 0.01
+  forearmBoundaryRadius: 0.03
   handMoveSpeed: 0.3
   handRotationSpeed: 90
   handRotationSmoothTime: 0.08
