@@ -31,6 +31,13 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField] private Transform leftHandPoseAnchor;
     [SerializeField] private Transform rightHandPoseAnchor;
 
+    [Header("PC 시작 손 자세")]
+    [SerializeField] private bool useCoffinRestPose;
+    [SerializeField] private Transform leftRestArmRoot;
+    [SerializeField] private Transform rightRestArmRoot;
+    [SerializeField] private Vector3 leftRestPositionInCoffin = new Vector3(-0.17f, -0.16f, 0.12f);
+    [SerializeField] private Vector3 rightRestPositionInCoffin = new Vector3(0.17f, -0.16f, 0.12f);
+
     [Header("손끼리 부딪힘")]
     [SerializeField, Min(0.001f)] private float palmCollisionRadius = 0.025f;
     [SerializeField, Min(0.001f)] private float fingerCollisionRadius = 0.01f;
@@ -49,6 +56,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 #if UNITY_EDITOR
     private XRDeviceSimulator simulator;
     private Transform trackingOrigin;
+    private RestArmPose leftOriginalRestPose;
+    private RestArmPose rightOriginalRestPose;
     private InputActionReference originalKeyboardXAction;
     private InputActionReference originalKeyboardYAction;
     private InputActionReference originalKeyboardZAction;
@@ -56,6 +65,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private InputActionReference originalMouseDeltaAction;
     private InputActionReference originalMouseScrollAction;
     private InputActionReference originalManipulateHeadAction;
+    private SimulatorBindingOverride rightManipulationOverride;
+    private SimulatorBindingOverride resetOverride;
     private Vector3 leftMovementOffset;
     private Vector3 rightMovementOffset;
     private Vector3 leftCollisionOffset;
@@ -74,6 +85,31 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private bool rightFilteredSourcePoseInitialized;
     private Vector3 leftAnchorInputPosition;
     private Vector3 rightAnchorInputPosition;
+
+    private readonly struct RestArmPose
+    {
+        internal readonly Transform armRoot;
+        internal readonly Transform wrist;
+        internal readonly Vector3 armLocalPosition;
+        internal readonly Vector3 wristLocalPosition;
+
+        internal RestArmPose(Transform armRoot, Transform wrist)
+        {
+            this.armRoot = armRoot;
+            this.wrist = wrist;
+            armLocalPosition = armRoot.localPosition;
+            wristLocalPosition = wrist.localPosition;
+        }
+
+        internal void Restore()
+        {
+            if (armRoot != null)
+                armRoot.localPosition = armLocalPosition;
+            if (wrist != null)
+                wrist.localPosition = wristLocalPosition;
+        }
+    }
+
     private Vector3 leftInitialInputOffset;
     private Vector3 rightInitialInputOffset;
     private Vector3 leftLastTrackingPosition;
@@ -96,7 +132,6 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private Vector3 rightWristRotationVelocity;
     private bool leftWristRotationCaptured;
     private bool rightWristRotationCaptured;
-    private bool handRotationResetThisFrame;
     private float yaw;
     private float pitch;
     private float smoothedYaw;
@@ -121,6 +156,10 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private CapsuleProxy[] rightHandCollisionProxies;
     private Collider[] leftHeldObjectBoundaryColliders;
     private Collider[] rightHeldObjectBoundaryColliders;
+    private Vector3 leftHeldObjectLiftWorld;
+    private Vector3 rightHeldObjectLiftWorld;
+    private Vector3 leftHeldObjectWristWorld;
+    private Vector3 rightHeldObjectWristWorld;
     private const int MaxHandBoundaryDiagnosticLogs = 16;
     private const int MaxReleaseCameraDiagnosticLogs = 8;
     private const int MaxHandInputPoseDiagnosticLogsPerHand = 16;
@@ -169,6 +208,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         if (wrist == owner.leftHandPoseAnchor)
         {
             owner.leftHeldObjectBoundaryColliders = colliders;
+            owner.leftHeldObjectLiftWorld = Vector3.zero;
+            owner.leftHeldObjectWristWorld = wrist.position;
             owner.leftInputPoseDiagnosticInitialized = false;
             owner.leftLastInputPoseDiagnosticWorldPosition = wrist.position;
             return true;
@@ -177,6 +218,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         if (wrist == owner.rightHandPoseAnchor)
         {
             owner.rightHeldObjectBoundaryColliders = colliders;
+            owner.rightHeldObjectLiftWorld = Vector3.zero;
+            owner.rightHeldObjectWristWorld = wrist.position;
             owner.rightInputPoseDiagnosticInitialized = false;
             owner.rightLastInputPoseDiagnosticWorldPosition = wrist.position;
             return true;
@@ -194,9 +237,35 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             return;
 
         if (wrist == owner.leftHandPoseAnchor)
+        {
             owner.leftHeldObjectBoundaryColliders = null;
+            owner.leftHeldObjectLiftWorld = Vector3.zero;
+        }
         else if (wrist == owner.rightHandPoseAnchor)
+        {
             owner.rightHeldObjectBoundaryColliders = null;
+            owner.rightHeldObjectLiftWorld = Vector3.zero;
+        }
+#endif
+    }
+
+    internal static void SetHeldObjectLift(Transform wrist, Vector3 liftWorld)
+    {
+#if UNITY_EDITOR
+        PcSimulatorHandControls owner = activeInstance;
+        if (owner == null)
+            return;
+
+        if (wrist == owner.leftHandPoseAnchor && owner.leftHeldObjectBoundaryColliders != null)
+        {
+            owner.leftHeldObjectLiftWorld = liftWorld;
+            owner.leftHeldObjectWristWorld = wrist.position;
+        }
+        else if (wrist == owner.rightHandPoseAnchor && owner.rightHeldObjectBoundaryColliders != null)
+        {
+            owner.rightHeldObjectLiftWorld = liftWorld;
+            owner.rightHeldObjectWristWorld = wrist.position;
+        }
 #endif
     }
 
@@ -261,15 +330,34 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         }
 
         activeInstance = this;
+        InitializeHandCollisionLandmarks();
+        if (useCoffinRestPose)
+        {
+            leftOriginalRestPose = PlaceRestArm(false, leftRestArmRoot, leftHandPoseAnchor, leftRestPositionInCoffin);
+            rightOriginalRestPose = PlaceRestArm(true, rightRestArmRoot, rightHandPoseAnchor, rightRestPositionInCoffin);
+            previousHandPositionsInitialized = false;
+        }
+
         leftAnchorInputPosition = leftHandPoseAnchor != null
             ? trackingOrigin.InverseTransformPoint(leftHandPoseAnchor.position)
             : Vector3.zero;
         rightAnchorInputPosition = rightHandPoseAnchor != null
             ? trackingOrigin.InverseTransformPoint(rightHandPoseAnchor.position)
             : Vector3.zero;
+        if (leftHandPoseAnchor != null)
+        {
+            leftSourcePoseWorldPosition = leftHandPoseAnchor.position;
+            leftSourcePoseAvailable = true;
+        }
+
+        if (rightHandPoseAnchor != null)
+        {
+            rightSourcePoseWorldPosition = rightHandPoseAnchor.position;
+            rightSourcePoseAvailable = true;
+        }
+
         DisableConflictingSimulatorPoseInputs();
         ApplyPcHandRendererBounds();
-        InitializeHandCollisionLandmarks();
         CaptureWristRotations();
         ApplyPcNearClipPlane();
         CreateCameraLookPivot();
@@ -282,6 +370,31 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    private RestArmPose PlaceRestArm(bool rightHand, Transform armRoot, Transform wrist, Vector3 positionInCoffin)
+    {
+        if (armRoot == null || wrist == null || armRoot == wrist || !wrist.IsChildOf(armRoot))
+        {
+            Debug.LogWarning("PC 시작 손 자세가 적용되지 않았습니다. 손목의 상위 팔 뼈를 연결하세요.", this);
+            return default;
+        }
+
+        var originalPose = new RestArmPose(armRoot, wrist);
+        Vector3 target = playArea.transform.TransformPoint(positionInCoffin);
+        // 손목만 밀지 않고 팔 계층을 함께 옮겨 시작 자세의 팔 길이를 유지합니다.
+        armRoot.position += target - wrist.position;
+        Vector3 safePosition = ClampHandPoseToCoffin(rightHand, wrist.position);
+        armRoot.position += safePosition - wrist.position;
+        return originalPose;
+    }
+
+    private void RestoreCoffinRestPose()
+    {
+        leftOriginalRestPose.Restore();
+        rightOriginalRestPose.Restore();
+        leftOriginalRestPose = default;
+        rightOriginalRestPose = default;
+    }
+
     private void OnEnable()
     {
         releaseCameraDiagnosticLogCount = 0;
@@ -301,25 +414,6 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             activeInstance = null;
             enabled = false;
             return;
-        }
-
-        if (Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame)
-        {
-            leftMovementOffset = Vector3.zero;
-            rightMovementOffset = Vector3.zero;
-            leftCollisionOffset = Vector3.zero;
-            rightCollisionOffset = Vector3.zero;
-            leftPoseInitialized = false;
-            rightPoseInitialized = false;
-            leftFilteredSourcePoseInitialized = false;
-            rightFilteredSourcePoseInitialized = false;
-            yaw = 0f;
-            pitch = 0f;
-            smoothedYaw = 0f;
-            smoothedPitch = 0f;
-            yawSmoothVelocity = 0f;
-            pitchSmoothVelocity = 0f;
-            ResetWristRotations();
         }
 
         UpdateWristRotations();
@@ -411,23 +505,11 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             poseInitialized = true;
         }
 
+        // 추적 기준은 관 경계나 키보드 보정을 적용하기 전의 위치로 유지합니다.
         Vector3 requestedSourcePoseWorldPosition = trackingOrigin.TransformPoint(trackingPosition + initialInputOffset);
-        // 재기준화 직후에는 오프셋을 더한 최종 손 위치에 경계를 적용합니다.
-        // 오프셋을 뺀 기준 포즈가 관 밖에 있더라도 최종 손 위치가 관 안이면 유지합니다.
-        Vector3 requestedWorldPosition = consumedPendingRebase
-            ? requestedSourcePoseWorldPosition + appliedOffsetWorld
-            : requestedSourcePoseWorldPosition;
-        Vector3 baseBoxPosition = playArea.transform.InverseTransformPoint(requestedWorldPosition);
-        Vector3 clampedWorldPosition = playArea.transform.TransformPoint(ClampHandToPlayArea(baseBoxPosition));
-        clampedWorldPosition = ClampHandPoseToCoffin(rightHand, clampedWorldPosition);
-        Vector3 boundaryLimitedWorldPosition = clampedWorldPosition;
-        Vector3 limitedSourcePoseWorldPosition = consumedPendingRebase
-            ? boundaryLimitedWorldPosition - appliedOffsetWorld
-            : boundaryLimitedWorldPosition;
-        Vector3 acceptedSourcePoseWorldPosition = LimitSimulatedHandPoseStep(rightHand, limitedSourcePoseWorldPosition);
-        clampedWorldPosition = consumedPendingRebase
-            ? acceptedSourcePoseWorldPosition + appliedOffsetWorld
-            : acceptedSourcePoseWorldPosition;
+        Vector3 acceptedSourcePoseWorldPosition = LimitSimulatedHandPoseStep(rightHand, requestedSourcePoseWorldPosition);
+        Vector3 requestedWorldPosition = acceptedSourcePoseWorldPosition + appliedOffsetWorld;
+        Vector3 clampedWorldPosition = ClampHandPoseToCoffin(rightHand, requestedWorldPosition);
 
 #if UNITY_EDITOR
         Collider[] heldColliders = rightHand ? rightHeldObjectBoundaryColliders : leftHeldObjectBoundaryColliders;
@@ -442,7 +524,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
                 $"재기준화소비={consumedPendingRebase}, 파지경계등록={heldObjectRegistered}, " +
                 $"원시추적={trackingPosition:F4}, 원시변화={trackingDelta:F4}, " +
                 $"초기오프셋={initialInputOffset:F4}, 요청월드={requestedWorldPosition:F4}, " +
-                $"경계월드={boundaryLimitedWorldPosition:F4}, 수락월드={clampedWorldPosition:F4}, " +
+                $"경계월드={clampedWorldPosition:F4}, " +
                 $"추적기준월드={acceptedSourcePoseWorldPosition:F4}, 적용오프셋월드={appliedOffsetWorld:F4}, " +
                 $"키보드오프셋={movementOffset:F4}, 충돌오프셋={collisionOffset:F4}, " +
                 $"추적원점위치={trackingOrigin.position:F4}, 재기준화목표={pendingRebaseWorldPosition:F4}, " +
@@ -454,7 +536,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         inputPoseDiagnosticInitialized = true;
 #endif
 
-        // 키보드 오프셋은 LateUpdate에서 매 프레임 적용합니다. 추적 포즈는 기준 위치로만 저장합니다.
+        // VirtualGrasp에는 최종 위치를 넘기고, 다음 갱신에는 보정 전 기준 위치를 재사용합니다.
         if (rightHand)
         {
             rightSourcePoseWorldPosition = acceptedSourcePoseWorldPosition;
@@ -466,7 +548,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             leftSourcePoseAvailable = true;
         }
 
-        return trackingOrigin.InverseTransformPoint(acceptedSourcePoseWorldPosition);
+        return trackingOrigin.InverseTransformPoint(clampedWorldPosition);
     }
 
     private bool RebaseSimulatedHandPose(bool rightHand, Vector3 currentWristWorldPosition)
@@ -573,22 +655,20 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             ? ref rightSourcePoseWorldPosition
             : ref leftSourcePoseWorldPosition);
         ref Vector3 appliedOffsetWorld = ref (rightHand ? ref rightAppliedOffsetWorld : ref leftAppliedOffsetWorld);
-        ref bool sourcePoseAvailable = ref (rightHand ? ref rightSourcePoseAvailable : ref leftSourcePoseAvailable);
-        bool sourcePoseWasAvailable = sourcePoseAvailable;
-
-        Vector3 baseWorldPosition;
-        if (sourcePoseAvailable)
-        {
-            baseWorldPosition = sourcePoseWorldPosition;
-            sourcePoseAvailable = false;
-        }
-        else
-        {
-            // 입력 액션이 새 추적 이벤트를 내지 않는 프레임에는 직전 보정량을 빼서 기준 포즈를 복원합니다.
-            baseWorldPosition = wrist.position - appliedOffsetWorld;
-        }
-
+        bool sourcePoseAvailable = rightHand ? rightSourcePoseAvailable : leftSourcePoseAvailable;
         Vector3 requestedOffset = movementOffset + collisionOffset;
+        bool handRebasePending = rightHand ? rightHandRebasePending : leftHandRebasePending;
+        Vector3 baseWorldPosition = sourcePoseAvailable
+            ? sourcePoseWorldPosition
+            : wrist.position - appliedOffsetWorld;
+
+        if (handRebasePending)
+        {
+            // 새 입력 샘플이 오기 전에도 해제 위치를 보존합니다.
+            Vector3 pendingPosition = rightHand ? rightPendingRebaseWorldPosition : leftPendingRebaseWorldPosition;
+            baseWorldPosition = pendingPosition - playArea.transform.TransformVector(requestedOffset);
+        }
+
         Vector3 desiredWorldPosition = baseWorldPosition + playArea.transform.TransformVector(requestedOffset);
         Vector3 clampedWorldPosition = ClampHandPoseToCoffin(rightHand, desiredWorldPosition);
         Vector3 requestedWorldMove = desiredWorldPosition - wristBefore;
@@ -609,7 +689,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         {
             string heldBounds = DescribeHeldObjectBounds(rightHand);
             Debug.Log($"[PC 손 경계 추적] 단계={phase}, 손={(rightHand ? "오른손" : "왼손")}, " +
-                $"새포즈={sourcePoseWasAvailable}, 손목전={wristBefore:F3}, 기준={baseWorldPosition:F3}, " +
+                $"기준포즈있음={sourcePoseAvailable}, 손목전={wristBefore:F3}, 기준={baseWorldPosition:F3}, " +
                 $"입력오프셋={movementOffset:F3}, 충돌오프셋={collisionOffset:F3}, 요청={desiredWorldPosition:F3}, " +
                 $"요청이동={requestedWorldMove:F3}, 경계결과={clampedWorldPosition:F3}, 실제이동={actualWorldMove:F3}, " +
                 $"경계보정={boundaryCorrection:F3}, 적용오프셋={appliedLocalOffset:F3}, " +
@@ -619,9 +699,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 #endif
 
         // 경계에서 막힌 만큼만 입력 오프셋에 반영해, 키를 계속 눌러도 벽에 닿은 뒤 튀지 않게 합니다.
-        // 입력 오프셋은 새 시뮬레이터 포즈를 기준으로 한 번만 경계에 맞춥니다.
-        // VirtualGrasp 후처리와 충돌 재적용은 다른 기준 포즈를 사용하므로 입력 상태를 덮어쓰지 않습니다.
-        if (sourcePoseWasAvailable && phase == "LateUpdate.AfterMovement")
+        // 키 입력을 계산하는 단계에서만 오프셋을 갱신합니다.
+        if (sourcePoseAvailable && !handRebasePending && phase == "LateUpdate.AfterMovement")
             movementOffset = appliedLocalOffset - collisionOffset;
         wrist.position = clampedWorldPosition;
         appliedOffsetWorld = clampedWorldPosition - baseWorldPosition;
@@ -738,17 +817,6 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             originalRightWristLocalRotation = rightHandPoseAnchor.localRotation;
             rightWristRotationCaptured = true;
         }
-    }
-
-    private void ResetWristRotations()
-    {
-        leftWristRotationTarget = Vector3.zero;
-        rightWristRotationTarget = Vector3.zero;
-        leftWristRotationCurrent = Vector3.zero;
-        rightWristRotationCurrent = Vector3.zero;
-        leftWristRotationVelocity = Vector3.zero;
-        rightWristRotationVelocity = Vector3.zero;
-        handRotationResetThisFrame = true;
     }
 
     private void RestoreWristRotations()
@@ -998,6 +1066,10 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             : leftHeldObjectBoundaryColliders;
         if (heldObjectColliders != null)
         {
+            Vector3 heldLiftWorld = rightHand ? rightHeldObjectLiftWorld : leftHeldObjectLiftWorld;
+            Vector3 heldWristWorld = rightHand ? rightHeldObjectWristWorld : leftHeldObjectWristWorld;
+            // 물체의 마지막 적용 위치는 그 시점의 손목을 기준으로 이동해야 합니다.
+            Vector3 heldLocalShift = playArea.transform.InverseTransformVector(desiredWristPosition - heldWristWorld);
             foreach (Collider heldCollider in heldObjectColliders)
             {
                 if (heldCollider == null || !heldCollider.enabled || !heldCollider.gameObject.activeInHierarchy)
@@ -1012,7 +1084,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
                         (corner & 1) == 0 ? minimumCorner.x : maximumCorner.x,
                         (corner & 2) == 0 ? minimumCorner.y : maximumCorner.y,
                         (corner & 4) == 0 ? minimumCorner.z : maximumCorner.z);
-                    AccumulateHandBoundaryShift(playArea.transform, worldCorner, localShift,
+                    // 라이터 보정은 라이터가 천장 여유를 따로 검사하므로 손목 경계에 되먹이지 않습니다.
+                    AccumulateHandBoundaryShift(playArea.transform, worldCorner - heldLiftWorld, heldLocalShift,
                         Vector3.zero, minimum, maximum, ref minimumShift, ref maximumShift);
                 }
             }
@@ -1154,11 +1227,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         bool rotationMode = keyboard != null && keyboard.rightShiftKey.isPressed;
 
-        if (handRotationResetThisFrame)
-        {
-            handRotationResetThisFrame = false;
-        }
-        else if (rotationMode && Application.isFocused)
+        if (rotationMode && Application.isFocused)
         {
             Vector3 leftInput = ReadHandRotationKeys(false, keyboard);
             Vector3 rightInput = ReadHandRotationKeys(true, keyboard);
@@ -1395,11 +1464,65 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         simulator.mouseScrollAction = null;
         // 우클릭은 PC 라이터 조작에 사용하므로 시뮬레이터의 HMD 조작과 겹치지 않게 합니다.
         simulator.manipulateHeadAction = null;
+        // Space는 라이터 점화에 사용하고, PC 시뮬레이터의 V 초기화는 사용하지 않습니다.
+        rightManipulationOverride = SimulatorBindingOverride.Apply(
+            simulator.manipulateRightAction?.action, "<Keyboard>/space", "<Keyboard>/f8");
+        resetOverride = SimulatorBindingOverride.Apply(simulator.resetAction?.action, "<Keyboard>/v", string.Empty);
         simulatorActionsOverridden = true;
+    }
+
+    private readonly struct SimulatorBindingOverride
+    {
+        private readonly InputAction action;
+        private readonly int bindingIndex;
+        private readonly InputBinding originalBinding;
+
+        private SimulatorBindingOverride(InputAction action, int bindingIndex, InputBinding originalBinding)
+        {
+            this.action = action;
+            this.bindingIndex = bindingIndex;
+            this.originalBinding = originalBinding;
+        }
+
+        internal static SimulatorBindingOverride Apply(InputAction action, string path, string replacement)
+        {
+            if (action == null)
+                return default;
+
+            for (int index = 0; index < action.bindings.Count; index++)
+            {
+                InputBinding binding = action.bindings[index];
+                if (!string.Equals(binding.effectivePath, path, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var original = new SimulatorBindingOverride(action, index, binding);
+                binding.overridePath = replacement;
+                action.ApplyBindingOverride(index, binding);
+                return original;
+            }
+
+            return default;
+        }
+
+        internal void Restore()
+        {
+            if (action == null)
+                return;
+
+            if (originalBinding.hasOverrides)
+                action.ApplyBindingOverride(bindingIndex, originalBinding);
+            else
+                action.RemoveBindingOverride(bindingIndex);
+        }
     }
 
     private void RestoreSimulatorPoseInputs()
     {
+        rightManipulationOverride.Restore();
+        resetOverride.Restore();
+        rightManipulationOverride = default;
+        resetOverride = default;
+
         if (!simulatorActionsOverridden || simulator == null)
             return;
 
@@ -1501,6 +1624,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         RestorePcHandRendererBounds();
         RestoreCameraNearClipPlane();
         RestoreWristRotations();
+        RestoreCoffinRestPose();
         RestoreCameraLookPivot();
         RestoreCursor();
         leftHeldObjectBoundaryColliders = null;
@@ -1517,6 +1641,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         RestorePcHandRendererBounds();
         RestoreCameraNearClipPlane();
         RestoreWristRotations();
+        RestoreCoffinRestPose();
         RestoreCameraLookPivot();
         RestoreCursor();
         leftHeldObjectBoundaryColliders = null;

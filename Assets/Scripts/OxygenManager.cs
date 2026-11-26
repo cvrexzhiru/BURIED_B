@@ -19,6 +19,9 @@ public class OxygenManager : MonoBehaviour
     private bool isDepleted;
     private float nextDebugLogTime;
 
+    public bool HasOxygenRemaining => !isDepleted && current > 0f;
+    public float RemainingFraction => maxOxygen > 0f ? Mathf.Clamp01(current / maxOxygen) : 0f;
+
     private void Start()
     {
         current = maxOxygen;

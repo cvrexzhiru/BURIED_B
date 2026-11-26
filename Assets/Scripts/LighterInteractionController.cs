@@ -40,6 +40,11 @@ public sealed class LighterInteractionController : MonoBehaviour
     [SerializeField] private bool alignLongAxisToCoffinUp = true;
     [SerializeField] private Vector3 lighterLongitudinalLocalAxis = Vector3.up;
 
+    [Header("PC 파지 높이 보정")]
+    [SerializeField, Min(0f)] private float pcHeldLift = 0.08f;
+    [SerializeField, Min(0.01f)] private float pcHeldLiftTravel = 0.18f;
+    [SerializeField, Min(0f)] private float pcHeldCeilingClearance = 0.075f;
+
     [Header("VR 잡기 입력")]
     [SerializeField] private InputActionReference leftGrabAction;
     [SerializeField] private InputActionReference rightGrabAction;
@@ -50,6 +55,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     [SerializeField] private BoxCollider coffinInterior;
 
     private HandBinding holdingHand;
+    internal bool IsHeld => holdingHand != null;
+    internal event Action Released;
     private Transform originalParent;
     private bool originalIsKinematic;
     private bool originalUseGravity;
@@ -58,6 +65,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     private RigidbodyInterpolation originalInterpolation;
     private bool[] heldRenderStates;
     private bool heldObjectBoundaryManagedByPc;
+    private float grabWristHeightInCoffin;
+    private Vector3 heldLiftWorld;
     private bool hasLoggedHeldBoundaryCorrection;
     private bool hasLoggedFreeBoundaryCorrection;
     private Vector3 holdingHandLocalPosition;
@@ -294,7 +303,59 @@ public sealed class LighterInteractionController : MonoBehaviour
         Quaternion targetRotation = anchor.rotation * holdingHandLocalRotation;
         transform.SetPositionAndRotation(targetPosition, targetRotation);
 
+        heldLiftWorld = CalculatePcHeldLift(anchor);
+        if (heldLiftWorld.sqrMagnitude > 0f)
+            transform.position = targetPosition + heldLiftWorld;
+
         SyncHeldRigidbodyToTransform();
+        if (heldObjectBoundaryManagedByPc)
+            PcSimulatorHandControls.SetHeldObjectLift(anchor, heldLiftWorld);
+    }
+
+    private Vector3 CalculatePcHeldLift(Transform anchor)
+    {
+#if UNITY_EDITOR
+        if (!heldObjectBoundaryManagedByPc || coffinInterior == null ||
+            pcHeldLift <= 0f || PcSimulatorHandControls.IsPhysicalXRDeviceActive())
+            return Vector3.zero;
+
+        Transform area = coffinInterior.transform;
+        float wristHeight = area.InverseTransformPoint(anchor.position).y;
+        float travel = Mathf.InverseLerp(0f, pcHeldLiftTravel, wristHeight - grabWristHeightInCoffin);
+        float requestedLift = Mathf.SmoothStep(0f, pcHeldLift, travel);
+        if (requestedLift <= 0f)
+            return Vector3.zero;
+
+        float highestPoint = float.NegativeInfinity;
+        foreach (Collider lighterCollider in lighterColliders)
+        {
+            if (lighterCollider == null || !lighterCollider.enabled || !lighterCollider.gameObject.activeInHierarchy)
+                continue;
+
+            // 현재 목표 포즈에서 박스의 실제 꼭짓점을 사용해 이전 물리 프레임의 bounds에 의존하지 않습니다.
+            if (!(lighterCollider is BoxCollider box))
+                return Vector3.zero;
+
+            Vector3 halfSize = box.size * 0.5f;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 point = box.center + new Vector3(
+                    (corner & 1) == 0 ? -halfSize.x : halfSize.x,
+                    (corner & 2) == 0 ? -halfSize.y : halfSize.y,
+                    (corner & 4) == 0 ? -halfSize.z : halfSize.z);
+                highestPoint = Mathf.Max(highestPoint, area.InverseTransformPoint(box.transform.TransformPoint(point)).y);
+            }
+        }
+
+        if (float.IsNegativeInfinity(highestPoint))
+            return Vector3.zero;
+
+        float ceiling = coffinInterior.center.y + coffinInterior.size.y * 0.5f - pcHeldCeilingClearance;
+        float lift = Mathf.Clamp(ceiling - highestPoint, 0f, requestedLift);
+        return area.TransformVector(Vector3.up * lift);
+#else
+        return Vector3.zero;
+#endif
     }
 
     private void SyncHeldRigidbodyToTransform()
@@ -311,7 +372,7 @@ public sealed class LighterInteractionController : MonoBehaviour
     {
         Vector3 rootPosition = anchor.TransformPoint(holdingHandLocalPosition);
         Quaternion rootRotation = anchor.rotation * holdingHandLocalRotation;
-        return rootPosition + rootRotation * Vector3.Scale(holdingGripCenterOffsetLocal, holdingGripCenterScale);
+        return rootPosition + rootRotation * Vector3.Scale(holdingGripCenterOffsetLocal, holdingGripCenterScale) + heldLiftWorld;
     }
 
     private Vector3 GetTargetGripCenter(HandBinding hand, Transform anchor)
@@ -568,6 +629,9 @@ public sealed class LighterInteractionController : MonoBehaviour
         holdingGripCenterScale = transform.lossyScale;
 
         holdingHand = hand;
+        grabWristHeightInCoffin = coffinInterior != null
+            ? coffinInterior.transform.InverseTransformPoint(hand.MotionAnchor.position).y
+            : 0f;
         hasLoggedHeldBoundaryCorrection = false;
         hasLoggedFreeBoundaryCorrection = false;
         originalParent = transform.parent;
@@ -711,6 +775,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         LogReleasePoseDiagnostic(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후", releasedHand.MotionAnchor);
         LogCameraRelativeLighterDiagnostic($"{(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후")} ({releaseSource})", releasedHand.MotionAnchor);
         holdingHand = null;
+        heldLiftWorld = Vector3.zero;
         if (!deferredHandRestore)
             heldRenderStates = null;
 #if UNITY_EDITOR
@@ -722,6 +787,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         holdingHandLocalRotation = Quaternion.identity;
         holdingGripCenterOffsetLocal = Vector3.zero;
         holdingGripCenterScale = Vector3.one;
+        Released?.Invoke();
     }
 
     private void RestoreHandAfterRebaseIfReady()
