@@ -666,7 +666,9 @@ public sealed class LighterInteractionController : MonoBehaviour
         Debug.Log($"[라이터 파지 진단] 손목 월드={hand.MotionAnchor.position:F3}, Collider 중심={colliderCenter:F3}, " +
             $"손목기준 루트 위치={holdingHandLocalPosition:F3}, 손목기준 루트 회전={holdingHandLocalRotation.eulerAngles:F1}, " +
             $"월드 회전={transform.eulerAngles:F1}, Collider 중심 오프셋={holdingGripCenterOffsetLocal:F3}", this);
+#if UNITY_EDITOR
         LogGrabTransitionDiagnostic("파지 포즈 적용 직후", hand);
+#endif
         LogLighterPoseDiagnostic("파지 직후", hand.MotionAnchor);
         LogCameraRelativeLighterDiagnostic("파지 직후", hand.MotionAnchor);
 
