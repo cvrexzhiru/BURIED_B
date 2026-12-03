@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
-using UnityEngine.InputSystem.XR;
 using UnityEngine.XR;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation;
 using VirtualGrasp;
@@ -53,7 +52,10 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField] private float minimumPitch = -35f;
     [SerializeField] private float maximumPitch = 35f;
 
+    internal Camera TrackingCamera => viewCamera;
+
 #if UNITY_EDITOR
+    private static readonly List<XRDisplaySubsystem> xrDisplays = new();
     private XRDeviceSimulator simulator;
     private Transform trackingOrigin;
     private RestArmPose leftOriginalRestPose;
@@ -313,13 +315,13 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private void Start()
     {
 #if UNITY_EDITOR
-        if (!Application.isEditor || IsPhysicalXRDeviceActive())
+        simulator = XRDeviceSimulator.instance;
+        if (IsPhysicalXRDeviceActive())
         {
-            enabled = false;
+            SwitchToPhysicalXr();
             return;
         }
 
-        simulator = XRDeviceSimulator.instance;
         GameObject trackingOriginObject = GameObject.Find("XRRig");
         trackingOrigin = trackingOriginObject != null ? trackingOriginObject.transform : null;
         if (simulator == null || playArea == null || viewCamera == null || trackingOrigin == null)
@@ -405,14 +407,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     {
         if (IsPhysicalXRDeviceActive())
         {
-            RestoreAppliedHandOffsets();
-            RestoreSimulatorPoseInputs();
-            RestorePcHandRendererBounds();
-            RestoreCameraNearClipPlane();
-            RestoreWristRotations();
-            RestoreCursor();
-            activeInstance = null;
-            enabled = false;
+            SwitchToPhysicalXr();
             return;
         }
 
@@ -1538,20 +1533,25 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
     internal static bool IsPhysicalXRDeviceActive()
     {
-        if (!XRSettings.isDeviceActive)
-            return false;
-
-        foreach (UnityEngine.InputSystem.InputDevice device in InputSystem.devices)
+        // XR Device Simulator는 입력 장치만 만들며 XR 디스플레이를 시작하지 않습니다.
+        SubsystemManager.GetSubsystems(xrDisplays);
+        foreach (XRDisplaySubsystem display in xrDisplays)
         {
-            if (device is XRSimulatedHMD)
-                continue;
-
-            if (device is XRHMD)
+            if (display.running)
                 return true;
         }
 
-        // OpenXR 로더 활성만으로는 실제 헤드셋으로 판단하지 않습니다.
         return false;
+    }
+
+    private void SwitchToPhysicalXr()
+    {
+        // OnDisable에서 PC 카메라와 손의 오프셋을 먼저 복원합니다.
+        enabled = false;
+        if (simulator != null)
+            simulator.gameObject.SetActive(false);
+
+        Debug.Log("[XR 추적] XR 디스플레이가 시작되어 PC 시뮬레이터를 종료했습니다.", this);
     }
 
     private void ApplyPcHandRendererBounds()

@@ -1,11 +1,10 @@
-using System;
 using UnityEngine;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.Serialization;
-using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR;
 
 /// <summary>
-/// XRI가 생성한 런타임 컨트롤러의 포즈를 프로젝트 손 리그의 손목에 전달한다.
+/// 실제 XR 장치의 포즈를 관 내부 시점과 프로젝트 손 리그에 적용한다.
 /// </summary>
 [DefaultExecutionOrder(32000)]
 public sealed class ControllerHandPoseBridge : MonoBehaviour
@@ -20,17 +19,34 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [SerializeField, Min(0f)] private float positionScale = 1f;
     [SerializeField] private bool applyRotation = true;
 
-    private Binding leftBinding;
-    private Binding rightBinding;
+    private readonly PoseBaseline leftBaseline = new();
+    private readonly PoseBaseline rightBaseline = new();
+    private Camera trackingCamera;
+    private TrackedPoseDriver cameraPoseDriver;
+    private Transform cameraParent;
+    private Pose cameraStartPose;
+    private Pose headStartPose;
+    private bool headCalibrated;
+    private bool cameraDriverWasEnabled;
 
-    private sealed class Binding
+    private sealed class PoseBaseline
     {
-        internal ActionBasedController controller;
-        internal Transform wrist;
-        internal Vector3 controllerStartPosition;
-        internal Quaternion controllerStartRotation;
-        internal Vector3 wristStartPosition;
-        internal Quaternion wristStartRotation;
+        internal bool initialized;
+        internal Pose devicePose;
+        internal Pose handPose;
+    }
+
+    private void Awake()
+    {
+        PcSimulatorHandControls pcControls = GetComponent<PcSimulatorHandControls>();
+        trackingCamera = pcControls != null ? pcControls.TrackingCamera : null;
+        if (trackingCamera == null)
+            return;
+
+        Transform cameraTransform = trackingCamera.transform;
+        cameraParent = cameraTransform.parent;
+        cameraStartPose = new Pose(cameraTransform.localPosition, cameraTransform.localRotation);
+        cameraPoseDriver = trackingCamera.GetComponent<TrackedPoseDriver>();
     }
 
     private void OnEnable()
@@ -41,28 +57,22 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     private void OnDisable()
     {
         Application.onBeforeRender -= ApplyBeforeRender;
+        RestoreHeadTracking();
     }
 
     private void LateUpdate()
     {
-        if (!ShouldRunVrBridge())
-            return;
-
-        if (leftBinding == null || leftBinding.controller == null)
-            leftBinding = TryCreateBinding("LeftController_ID", leftHandRoot);
-
-        if (rightBinding == null || rightBinding.controller == null)
-            rightBinding = TryCreateBinding("RightController_ID", rightHandRoot);
-
-        ApplyBindings();
+        if (ShouldRunVrBridge())
+            ApplyTracking();
+        else
+            RestoreHeadTracking();
     }
 
+    [BeforeRenderOrder(32000)]
     private void ApplyBeforeRender()
     {
-        if (!ShouldRunVrBridge())
-            return;
-
-        ApplyBindings();
+        if (ShouldRunVrBridge())
+            ApplyTracking();
     }
 
     private static bool ShouldRunVrBridge()
@@ -75,53 +85,101 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
 #endif
     }
 
-    private void ApplyBindings()
+    private void ApplyTracking()
     {
-        ApplyBinding(leftBinding);
-        ApplyBinding(rightBinding);
+        ApplyHeadPose();
+        ApplyHandPose(XRNode.LeftHand, leftHandRoot, leftBaseline);
+        ApplyHandPose(XRNode.RightHand, rightHandRoot, rightBaseline);
     }
 
-    private Binding TryCreateBinding(string controllerNamePrefix, Transform wrist)
+    private void ApplyHeadPose()
     {
-        if (wrist == null)
-            return null;
+        if (trackingCamera == null || trackingCamera.transform.parent != cameraParent ||
+            !TryReadPose(XRNode.Head, out Pose headPose))
+            return;
 
-        ActionBasedController[] controllers = FindObjectsByType<ActionBasedController>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
-
-        foreach (ActionBasedController candidate in controllers)
+        if (!headCalibrated)
         {
-            if (candidate == null || !candidate.name.StartsWith(controllerNamePrefix, StringComparison.Ordinal))
-                continue;
-
-            return new Binding
+            headStartPose = headPose;
+            headCalibrated = true;
+            if (cameraPoseDriver != null)
             {
-                controller = candidate,
-                wrist = wrist,
-                controllerStartPosition = candidate.transform.position,
-                controllerStartRotation = candidate.transform.rotation,
-                wristStartPosition = wrist.position,
-                wristStartRotation = wrist.rotation
-            };
+                cameraDriverWasEnabled = cameraPoseDriver.enabled;
+                cameraPoseDriver.enabled = false;
+            }
+
+            Debug.Log("[XR 추적] 헤드셋 포즈를 읽어 관 내부 시점에 맞췄습니다.", this);
         }
 
-        return null;
+        Quaternion alignment = cameraStartPose.rotation * Quaternion.Inverse(headStartPose.rotation);
+        trackingCamera.transform.SetLocalPositionAndRotation(
+            cameraStartPose.position + alignment * (headPose.position - headStartPose.position),
+            alignment * headPose.rotation);
     }
 
-    private void ApplyBinding(Binding binding)
+    private void ApplyHandPose(XRNode node, Transform hand, PoseBaseline baseline)
     {
-        if (binding == null || binding.controller == null || binding.wrist == null)
+        if (hand == null || !TryReadPose(node, out Pose devicePose))
             return;
 
-        Vector3 controllerDelta = binding.controller.transform.position - binding.controllerStartPosition;
-        binding.wrist.position = binding.wristStartPosition + controllerDelta * positionScale;
+        if (!baseline.initialized)
+        {
+            baseline.initialized = true;
+            baseline.devicePose = devicePose;
+            baseline.handPose = new Pose(hand.position, hand.rotation);
+            Debug.Log($"[XR 추적] {node} 컨트롤러 포즈를 읽었습니다.", this);
+        }
 
-        if (!applyRotation)
+        Quaternion trackingToWorld = cameraParent != null ? cameraParent.rotation : Quaternion.identity;
+        if (headCalibrated)
+            trackingToWorld *= cameraStartPose.rotation * Quaternion.Inverse(headStartPose.rotation);
+
+        Vector3 position = baseline.handPose.position +
+                           trackingToWorld * (devicePose.position - baseline.devicePose.position) * positionScale;
+        Quaternion rotation = hand.rotation;
+        if (applyRotation)
+        {
+            Quaternion delta = devicePose.rotation * Quaternion.Inverse(baseline.devicePose.rotation);
+            rotation = trackingToWorld * delta * Quaternion.Inverse(trackingToWorld) * baseline.handPose.rotation;
+        }
+
+        hand.SetPositionAndRotation(position, rotation);
+    }
+
+    private void RestoreHeadTracking()
+    {
+        leftBaseline.initialized = false;
+        rightBaseline.initialized = false;
+        if (!headCalibrated)
             return;
 
-        Quaternion controllerDeltaRotation = binding.controller.transform.rotation *
-                                              Quaternion.Inverse(binding.controllerStartRotation);
-        binding.wrist.rotation = controllerDeltaRotation * binding.wristStartRotation;
+        headCalibrated = false;
+        if (trackingCamera != null && trackingCamera.transform.parent == cameraParent)
+            trackingCamera.transform.SetLocalPositionAndRotation(cameraStartPose.position, cameraStartPose.rotation);
+        if (cameraPoseDriver != null)
+            cameraPoseDriver.enabled = cameraDriverWasEnabled;
+    }
+
+    private static bool TryReadPose(XRNode node, out Pose pose)
+    {
+        pose = default;
+        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
+        if (!device.isValid || (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked))
+            return false;
+
+        bool isHead = node == XRNode.Head;
+        if (isHead && device.TryGetFeatureValue(CommonUsages.centerEyePosition, out Vector3 eyePosition) &&
+            device.TryGetFeatureValue(CommonUsages.centerEyeRotation, out Quaternion eyeRotation))
+        {
+            pose = new Pose(eyePosition, eyeRotation);
+            return true;
+        }
+
+        if (!device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) ||
+            !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
+            return false;
+
+        pose = new Pose(position, rotation);
+        return true;
     }
 }

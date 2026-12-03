@@ -1,5 +1,17 @@
 # VR 검증 체크리스트
 
+## Quest 포즈와 관 내부 시작 시점 — [VR 검증 필요]
+
+1. Quest를 착용하고 Link에 진입한다. 관의 길이 방향에 해당하는 편한 정면을 보고 컨트롤러를 양옆에 둔 뒤 `SampleScene_WorldFramePrototype`을 Play한다.
+2. Console에서 `[XR 추적]`의 헤드셋, `LeftHand`, `RightHand` 포즈 로그를 확인한다. Quest의 시작 시점은 관 안에 있고 PC Game 뷰에도 같은 장면이 보여야 한다.
+3. 마우스를 그대로 두고 고개를 좌우로 돌린 뒤 조금 기울인다. 양쪽 화면에 움직임이 보여야 한다. 양손은 한쪽씩 들어 올리고 손목을 돌려 대응하는 손이 움직이는지 확인한다.
+
+## Quest Link와 PC 시뮬레이터 전환 — [PC 검증 필요] / [VR 검증 필요]
+
+1. Quest Link 세션에 들어간 뒤 `SampleScene_WorldFramePrototype`에서 Play한다. Unity Console에 `[XR 추적]` 전환 로그가 한 번 나오고 PC 마우스가 게임 시점을 바꾸지 않아야 한다.
+2. 고개를 좌우로 돌리고 양쪽 컨트롤러를 하나씩 움직인다. Quest와 PC Game 뷰에서 같은 움직임이 보여야 한다. 시점이 관에서 시작하는 위치와 회전 반응을 각각 기록한다.
+3. Play를 종료하고 Quest Link 연결을 해제한 뒤 새로 Play한다. XR Device Simulator와 기존 PC 마우스·키보드 조작이 작동해야 한다.
+
 ## 관 내부 양손 시작 자세 — [PC 런타임 검증 필요] / [VR 검증 필요]
 
 1. 기준 씬에서 PC Play를 시작한다. 양손이 머리 쪽 끝에서 관 길이의 약 40% 지점, 허리 양옆의 바닥 가까이에 놓여 보이고 바닥을 뚫지 않아야 한다.
