@@ -3,38 +3,47 @@ using UnityEngine.Events;
 
 public class OxygenManager : MonoBehaviour
 {
-    [Header("»ê¼Ò ¼³Á¤")]
+    [Header("ì‚°ì†Œ ì„¤ì •")]
     public float maxOxygen = 100f;
-    public float decayRate = 1.2f; // ÃÊ´ç ±âº» ¼Ò¸ğ·®
+    public float decayRate = 1.2f;
 
-    [Header("ÀÌº¥Æ® ¿¬°á")]
-    // [Áß¿ä] ½½¶óÀÌ´õÀÇ Dynamic float °ª°ú ¿¬°áÇÒ ÀÌº¥Æ®
+    [Header("ê°œë°œ ë¡œê·¸")]
+    [SerializeField] private bool enableDebugLogging = false;
+    [SerializeField, Min(0.1f)] private float debugLogInterval = 1f;
+
+    [Header("ì´ë²¤íŠ¸ ì„¤ì •")]
     public UnityEvent<float> onOxygenChanged;
     public UnityEvent onDepleted;
 
     private float current;
-    private bool isDepleted = false;
+    private bool isDepleted;
+    private float nextDebugLogTime;
 
-    void Start()
+    public bool HasOxygenRemaining => !isDepleted && current > 0f;
+    public float RemainingFraction => maxOxygen > 0f ? Mathf.Clamp01(current / maxOxygen) : 0f;
+
+    private void Start()
     {
         current = maxOxygen;
+        nextDebugLogTime = Time.unscaledTime;
     }
 
-    void Update()
+    private void Update()
     {
-        if (isDepleted) return;
+        if (isDepleted)
+            return;
 
-        // 1. »ê¼Ò °¨¼Ò ·ÎÁ÷
         current -= decayRate * Time.deltaTime;
-        current = Mathf.Clamp(current, 0f, maxOxygen); // 0 ÀÌÇÏ·Î ³»·Á°¡Áö ¾Ê°Ô ¹æÁö
+        current = Mathf.Clamp(current, 0f, maxOxygen);
 
-        // 2. [·Î±× È®ÀÎ] ½Ç½Ã°£ »ê¼Ò·® È®ÀÎ (ÄÜ¼ÖÃ¢ Âü°í)
-        Debug.Log("ÇöÀç »ê¼Ò·®: " + current);
+        if (enableDebugLogging && Time.unscaledTime >= nextDebugLogTime)
+        {
+            Debug.Log("í˜„ì¬ ì‚°ì†ŒëŸ‰: " + current);
+            nextDebugLogTime = Time.unscaledTime + debugLogInterval;
+        }
 
-        // 3. 0~1 »çÀÌÀÇ °ªÀ¸·Î º¯È¯ÇÏ¿© UI ½½¶óÀÌ´õ¿¡ Àü´Ş (Dynamic float ÀÌº¥Æ®)
         onOxygenChanged?.Invoke(current / maxOxygen);
 
-        // 4. °í°¥ È®ÀÎ
         if (current <= 0f)
         {
             isDepleted = true;
@@ -42,12 +51,9 @@ public class OxygenManager : MonoBehaviour
         }
     }
 
-    // ¶óÀÌÅÍ ÄÑÁ³À» ¶§ Ãß°¡ Æä³ÎÆ¼ ºÎ¿© ÇÔ¼ö
     public void AddPenalty(float amount)
     {
         if (!isDepleted)
-        {
             current = Mathf.Clamp(current - amount, 0f, maxOxygen);
-        }
     }
 }
