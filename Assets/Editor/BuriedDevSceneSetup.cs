@@ -155,7 +155,164 @@ public static class BuriedDevSceneSetup
                 report.AppendLine($"- [참고] FadeCanvas 모드: {canvas.renderMode}, 카메라: {(canvas.worldCamera != null ? canvas.worldCamera.name : "없음")}");
         }
 
+        ReportGameFlow(scene, report);
         Finish(report);
+    }
+
+    [MenuItem("BURIED/개발 씬/3. 게임 흐름 오브젝트 추가 (4단계)")]
+    private static void SetupGameFlow()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 게임 흐름 설정",
+                "다음 작업을 합니다.\n\n" +
+                "1) 씬에 'GameFlow' 오브젝트를 만들고 GameFlowManager, ScreenFader, EyeOpeningEffect를 붙입니다. 이미 있으면 그대로 씁니다.\n" +
+                "2) OxygenManager, LighterInteractionController, StartGame 입력을 연결합니다.\n" +
+                "3) OxygenManager의 '시작하자마자 감소'를 끕니다(눈 뜨기 연출이 끝난 뒤부터 연료가 줄어듭니다).\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        GameObject host;
+        if (flow != null)
+        {
+            host = flow.gameObject;
+            report.AppendLine($"- 기존 GameFlowManager 사용: {host.name}");
+        }
+        else
+        {
+            host = new GameObject("GameFlow");
+            SceneManager.MoveGameObjectToScene(host, scene);
+            Undo.RegisterCreatedObjectUndo(host, "Create GameFlow");
+            report.AppendLine("- 'GameFlow' 오브젝트 생성");
+        }
+
+        ScreenFader fader = GetOrAdd<ScreenFader>(host, report);
+        EyeOpeningEffect eyes = GetOrAdd<EyeOpeningEffect>(host, report);
+        flow = GetOrAdd<GameFlowManager>(host, report);
+
+        OxygenManager oxygen = FindInScene<OxygenManager>(scene);
+        LighterInteractionController lighter = FindInScene<LighterInteractionController>(scene);
+        InputActionReference startReference = AssetDatabase.LoadAllAssetsAtPath(InputAssetPath)
+            .OfType<InputActionReference>()
+            .FirstOrDefault(r => r.action != null && r.action.name == "StartGame");
+
+        var serialized = new SerializedObject(flow);
+        SetReference(serialized, "screenFader", fader, "ScreenFader", report);
+        SetReference(serialized, "eyeOpening", eyes, "EyeOpeningEffect", report);
+        SetReference(serialized, "oxygenManager", oxygen, "OxygenManager", report);
+        SetReference(serialized, "lighterInteraction", lighter, "LighterInteractionController", report);
+        SetReference(serialized, "startAction", startReference, "StartGame 입력", report);
+        serialized.ApplyModifiedProperties();
+
+        if (oxygen != null)
+        {
+            var oxygenSerialized = new SerializedObject(oxygen);
+            SerializedProperty depleteOnStart = oxygenSerialized.FindProperty("depleteOnStart");
+            if (depleteOnStart != null && depleteOnStart.boolValue)
+            {
+                depleteOnStart.boolValue = false;
+                oxygenSerialized.ApplyModifiedProperties();
+                report.AppendLine("- OxygenManager: 시작하자마자 감소 → 끔 (눈 뜨기 후 시작)");
+            }
+            else
+            {
+                report.AppendLine("- OxygenManager: 이미 눈 뜨기 후 시작으로 설정됨");
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = host;
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
+    private static void ReportGameFlow(Scene scene, StringBuilder report)
+    {
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        if (flow == null)
+        {
+            report.AppendLine("- [확인 필요] GameFlowManager가 없습니다 (메뉴 3번으로 추가).");
+            return;
+        }
+
+        var serialized = new SerializedObject(flow);
+        ReportReference(serialized, "screenFader", "게임 흐름: ScreenFader", report);
+        ReportReference(serialized, "eyeOpening", "게임 흐름: EyeOpeningEffect", report);
+        ReportReference(serialized, "oxygenManager", "게임 흐름: OxygenManager", report);
+        ReportReference(serialized, "lighterInteraction", "게임 흐름: 라이터", report);
+        ReportReference(serialized, "startAction", "게임 흐름: StartGame 입력", report);
+
+        SerializedProperty skip = serialized.FindProperty("devSkipIntroInEditor");
+        if (skip != null && skip.boolValue)
+            report.AppendLine("- [참고] 개발용 '인트로 건너뛰기'가 켜져 있습니다 (에디터에서만 적용).");
+
+        OxygenManager oxygen = FindInScene<OxygenManager>(scene);
+        if (oxygen != null)
+        {
+            SerializedProperty depleteOnStart = new SerializedObject(oxygen).FindProperty("depleteOnStart");
+            report.AppendLine(depleteOnStart != null && !depleteOnStart.boolValue
+                ? "- [정상] 연료: 눈 뜨기 연출 후 감소 시작"
+                : "- [확인 필요] 연료: Play 시작과 동시에 감소 (메뉴 3번으로 설정)");
+        }
+    }
+
+    private static T FindInScene<T>(Scene scene) where T : Component
+    {
+        return Object
+            .FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .FirstOrDefault(c => c.gameObject.scene == scene);
+    }
+
+    private static T GetOrAdd<T>(GameObject host, StringBuilder report) where T : Component
+    {
+        T component = host.GetComponent<T>();
+        if (component != null)
+            return component;
+
+        component = Undo.AddComponent<T>(host);
+        report.AppendLine($"- {typeof(T).Name} 추가");
+        return component;
+    }
+
+    private static void SetReference(SerializedObject serialized, string path, Object value, string label,
+        StringBuilder report)
+    {
+        SerializedProperty property = serialized.FindProperty(path);
+        if (property == null)
+        {
+            report.AppendLine($"- [실패] {path} 필드를 찾지 못했습니다.");
+            return;
+        }
+
+        if (value == null)
+        {
+            report.AppendLine($"- [확인 필요] {label}을(를) 찾지 못해 연결하지 않았습니다.");
+            return;
+        }
+
+        if (property.objectReferenceValue == value)
+        {
+            report.AppendLine($"- {label}: 이미 연결됨");
+            return;
+        }
+
+        property.objectReferenceValue = value;
+        report.AppendLine($"- {label} 연결");
     }
 
     private static void UpdateBuildScenes(StringBuilder report)

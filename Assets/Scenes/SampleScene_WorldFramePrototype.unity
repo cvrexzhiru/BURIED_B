@@ -7265,6 +7265,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OxygenManager
   maxOxygen: 100
   decayRate: 0.33333334
+  depleteOnStart: 0
   enableDebugLogging: 0
   debugLogInterval: 1
   onOxygenChanged:
@@ -7405,6 +7406,173 @@ Transform:
   - {fileID: 1126956639}
   - {fileID: 221214847}
   m_Father: {fileID: 300424997}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1441389983
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1441389987}
+  - component: {fileID: 1441389986}
+  - component: {fileID: 1441389985}
+  - component: {fileID: 1441389984}
+  m_Layer: 0
+  m_Name: GameFlow
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1441389984
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1441389983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d81a589c0864fb8b2516acabb2e4dcd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GameFlowManager
+  screenFader: {fileID: 1441389986}
+  eyeOpening: {fileID: 1441389985}
+  oxygenManager: {fileID: 1227754344}
+  lighterInteraction: {fileID: 631489546}
+  startAction: {fileID: -8583678101785536446, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+  titleText: BURIED
+  promptText: 'Pull the trigger to wake up
+
+    (PC: Enter)'
+  promptDistance: 1.5
+  textColor: {r: 0.85, g: 0.82, b: 0.75, a: 1}
+  restartDelay: 4
+  devSkipIntroInEditor: 0
+--- !u!114 &1441389985
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1441389983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b13a4b0729e42b8b4722045c68b2f2e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EyeOpeningEffect
+  duration: 7
+  openness:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 2.9166667
+      outSlope: 2.9166667
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.12
+      value: 0.35
+      inSlope: -0.19166648
+      outSlope: -0.19166648
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.22
+      value: 0.02
+      inSlope: 0.0062502623
+      outSlope: 0.0062502623
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.38
+      value: 0.55
+      inSlope: -0.21874988
+      outSlope: -0.21874988
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.5
+      value: 0.1
+      inSlope: -1.7916667
+      outSlope: -1.7916667
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.62
+      value: 0.12
+      inSlope: 1.6702898
+      outSlope: 1.6702898
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.85
+      value: 0.85
+      inSlope: 2.0869565
+      outSlope: 2.0869565
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 1
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  initialBlackHold: 0.8
+--- !u!114 &1441389986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1441389983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40a4162c08d74870bb7f27532ffe9ac0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ScreenFader
+  planeOffsetFromNearClip: 0.004
+  eyelidFeather: 0.18
+  closedDarkness: 1
+  canvasSortingOrder: 500
+--- !u!4 &1441389987
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1441389983}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1538957952
 GameObject:
@@ -7636,3 +7804,4 @@ SceneRoots:
   - {fileID: 1358115694}
   - {fileID: 962052259}
   - {fileID: 300424997}
+  - {fileID: 1441389987}

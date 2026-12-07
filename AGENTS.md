@@ -6,8 +6,9 @@
 - 대상 기기: Meta Quest 3S (컨트롤러). 개발 중에는 XR Device Simulator 사용(EditorOnly 태그로 빌드에서 제외).
 - Unity 버전: 팀 전원 6000.3.10f1. 다른 버전(예: 6000.4)으로 열지 않는다.
 - 활성 씬(개발·빌드 기준): Assets/Scenes/SampleScene_WorldFramePrototype.unity (2026-12-07부터, 빌드 목록 0번). 기존 Assets/Scenes/SampleScene.unity는 빌드 목록에 비활성으로 남긴 참고용 씬이다. Assets/_Recovery/는 건드리지 않는다.
-- 기존 스크립트 (Assets/Scripts): OxygenManager, EndHandler, LighterController, LighterInteractionController, LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용)
-- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 개발 씬 설정·점검), BuriedQuestSetup(`BURIED > Quest 빌드 설정` 메뉴: Quest 권장 설정 적용·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
+- 기존 스크립트 (Assets/Scripts): GameFlowManager(게임 상태: 시작화면→깨어남→플레이→실패/탈출), ScreenFader(카메라 부착 검은 화면·눈꺼풀, 실행 중 생성), EyeOpeningEffect(눈 뜨기 곡선), OxygenManager, EndHandler, LighterController, LighterInteractionController, LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용)
+- 이후 단계(단서·자물쇠·망치·관 파괴)는 GameFlowManager.State와 StateChanged 이벤트를 기준으로 동작하고, 탈출은 GameFlowManager.TriggerEscape()로 알린다.
+- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 1 개발 씬 설정, 2 점검, 3 게임 흐름 오브젝트 추가), BuriedQuestSetup(`BURIED > Quest 빌드 설정` 메뉴: Quest 권장 설정 적용·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
 - 연료와 산소는 같은 값이며 게이지는 하나다. 소진 시 암전 후 게임 오버. 기존 암전 연결(EndHandler)은 깨뜨리지 않는다.
 - 코드의 "Oxygen"과 기획의 "연료"는 같은 개념이다. 이름 변경은 내가 승인하기 전까지 하지 않는다.
 - 확정된 게임 흐름 (2026-12-07): 시작 → 깨어남(눈 뜨기 연출) → 라이터를 켜서 관 내부에 적힌 도형과 숫자의 관계를 확인 → 얻은 힌트를 조합해 양철통 다이얼 자물쇠 해제 → 떨어진 망치를 쥐고 휘둘러 관을 부숨 → 탈출(끝). 연료(=산소)가 바닥나면 암전으로 실패. 이전 기획의 'P3 덮개 점검'은 이 흐름으로 대체한다.
