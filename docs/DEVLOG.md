@@ -1,5 +1,16 @@
 # 개발 로그
 
+## 2026-12-07 — 기획 확정, VR 잡기 토글, Quest 빌드 설정 메뉴, 팀 운영 규칙
+
+- 상태: [PC 문법 확인] / [PC 컴파일 확인 필요] / [VR 검증 필요]
+- 결정(사용자): 도구는 망치. 흐름은 단서(도형·숫자 관계) → 양철통 다이얼 자물쇠 → 망치 낙하 → 망치로 관 파괴 → 탈출. 본인 저장소 main이 개발 기준, 팀원은 에셋 제작·테스트 담당. 조작·설정은 추천안(사용하기 쉬운 방향).
+- 변경 (코드):
+  - `LighterInteractionController`: VR 잡기 기본값을 토글(그립 한 번=잡기, 다시=놓기)로 변경. Inspector `Vr Grab Mode`에서 Hold(누르는 동안만)로 되돌릴 수 있음. 눌림/뗌 기준 0.5/0.2 유지.
+  - `Assets/Editor/BuriedQuestSetup.cs` 추가: `BURIED > Quest 빌드 설정` 메뉴. Android Meta Quest Support·컨트롤러 프로필, PC(Link) Oculus Touch·Touch Plus 프로필, XR Device Simulator EditorOnly 태그, 패키지 `com.mokwon.buried`·회사명 `Mokwon`·최소 API 29, Quest 화질 시작값(MSAA 4x, HDR 끔, 렌더 스케일 1.0)을 Unity API로 적용. 읽기 전용 점검 메뉴 포함.
+- 변경 (문서·저장소): AGENTS.md에 확정 흐름·조작 기본값·팀/브랜치 운영·Unity 버전·OpenXR 설정 커밋 예외 추가. docs/ASSET_PIPELINE.md(팀원 에셋 전달 가이드) 추가. `.gitignore`에 `Assets/_Recovery/` 추가(기존 추적 파일은 그대로).
+- 확인하지 못한 것: Unity 컴파일과 메뉴 실행 결과(이 기록 직후 진행), Quest 실기기.
+- 다음 할 일: 메뉴 실행 → 점검 → 씬 저장 → 커밋. 이후 4단계(시작 화면·눈 뜨기).
+
 ## 2026-12-07 — Prototype 씬 개발 기준화와 VR 입력·표시 보정
 
 - 상태: [PC 문법 확인] / [PC 컴파일 확인 필요] / [PC 검증 필요] / [VR 검증 필요]

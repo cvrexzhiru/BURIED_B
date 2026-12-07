@@ -45,13 +45,27 @@ public sealed class LighterInteractionController : MonoBehaviour
     [SerializeField, Min(0.01f)] private float pcHeldLiftTravel = 0.18f;
     [SerializeField, Min(0f)] private float pcHeldCeilingClearance = 0.075f;
 
+    /// <summary>VR 그립 버튼으로 라이터를 잡는 방식입니다.</summary>
+    private enum VrGrabMode
+    {
+        /// <summary>그립을 한 번 누르면 잡고, 다시 누르면 놓습니다. 오래 들고 있어도 손이 편합니다.</summary>
+        Toggle,
+        /// <summary>그립을 누르고 있는 동안만 잡습니다.</summary>
+        Hold
+    }
+
     [Header("VR 잡기 입력")]
     [SerializeField] private InputActionReference leftGrabAction;
     [SerializeField] private InputActionReference rightGrabAction;
-    [Tooltip("그립 값이 이 값 이상이면 잡기를 시도합니다.")]
+    [Tooltip("Toggle: 그립 한 번 = 잡기, 다시 한 번 = 놓기 (기본). Hold: 누르고 있는 동안만 잡기.")]
+    [SerializeField] private VrGrabMode vrGrabMode = VrGrabMode.Toggle;
+    [Tooltip("그립 값이 이 값 이상이면 '눌림'으로 봅니다.")]
     [SerializeField, Range(0.05f, 1f)] private float grabPressThreshold = 0.5f;
-    [Tooltip("잡은 손의 그립 값이 이 값 이하로 내려가면 놓습니다. 잡기 기준보다 작아야 떨림이 생기지 않습니다.")]
+    [Tooltip("그립 값이 이 값 이하로 내려가면 '뗌'으로 봅니다. 눌림 기준보다 작아야 떨림이 생기지 않습니다.")]
     [SerializeField, Range(0f, 0.95f)] private float grabReleaseThreshold = 0.2f;
+
+    private bool leftGripPressed;
+    private bool rightGripPressed;
 
     [Header("라이터 물리")]
     [SerializeField] private Rigidbody lighterBody;
@@ -589,33 +603,55 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void OnLeftGrabPerformed(InputAction.CallbackContext context)
     {
-        HandleGrabValue(leftHand, context.ReadValue<float>(), "XR 왼손 Grab 해제");
+        HandleGrabValue(leftHand, context.ReadValue<float>(), ref leftGripPressed, "XR 왼손 그립");
     }
 
     private void OnRightGrabPerformed(InputAction.CallbackContext context)
     {
-        HandleGrabValue(rightHand, context.ReadValue<float>(), "XR 오른손 Grab 해제");
+        HandleGrabValue(rightHand, context.ReadValue<float>(), ref rightGripPressed, "XR 오른손 그립");
     }
 
-    // 그립 값이 0까지 내려가지 않아도 놓을 수 있도록 잡기·놓기 기준을 따로 둡니다.
-    private void HandleGrabValue(HandBinding hand, float value, string releaseSource)
+    // 그립 값이 0까지 내려가지 않아도 눌림/뗌을 구분하도록 두 기준을 따로 둡니다.
+    private void HandleGrabValue(HandBinding hand, float value, ref bool gripPressed, string source)
     {
-        if (value >= grabPressThreshold)
-            TryGrabWithHand(hand);
-        else if (value <= Mathf.Min(grabReleaseThreshold, grabPressThreshold - 0.05f) && holdingHand == hand)
-            ReleaseLighter(releaseSource);
+        float releaseLevel = Mathf.Min(grabReleaseThreshold, grabPressThreshold - 0.05f);
+
+        if (vrGrabMode == VrGrabMode.Hold)
+        {
+            if (value >= grabPressThreshold)
+                TryGrabWithHand(hand);
+            else if (value <= releaseLevel && holdingHand == hand)
+                ReleaseLighter(source + " 뗌");
+            return;
+        }
+
+        // Toggle: 눌리는 순간에만 한 번 반응하고, 손을 뗐다가 다시 눌러야 다음 동작을 합니다.
+        if (!gripPressed && value >= grabPressThreshold)
+        {
+            gripPressed = true;
+            if (holdingHand == hand)
+                ReleaseLighter(source + " 다시 누름");
+            else
+                TryGrabWithHand(hand);
+        }
+        else if (gripPressed && value <= releaseLevel)
+        {
+            gripPressed = false;
+        }
     }
 
     private void OnLeftGrabCanceled(InputAction.CallbackContext context)
     {
-        if (holdingHand == leftHand)
-            ReleaseLighter("XR 왼손 Grab 취소");
+        leftGripPressed = false;
+        if (vrGrabMode == VrGrabMode.Hold && holdingHand == leftHand)
+            ReleaseLighter("XR 왼손 그립 취소");
     }
 
     private void OnRightGrabCanceled(InputAction.CallbackContext context)
     {
-        if (holdingHand == rightHand)
-            ReleaseLighter("XR 오른손 Grab 취소");
+        rightGripPressed = false;
+        if (vrGrabMode == VrGrabMode.Hold && holdingHand == rightHand)
+            ReleaseLighter("XR 오른손 그립 취소");
     }
 
     private void GrabWithHand(HandBinding hand)

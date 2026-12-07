@@ -6267,6 +6267,7 @@ MonoBehaviour:
   pcHeldCeilingClearance: 0.075
   leftGrabAction: {fileID: -2931677997247920050, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
   rightGrabAction: {fileID: -5990751145583920735, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+  vrGrabMode: 0
   grabPressThreshold: 0.5
   grabReleaseThreshold: 0.2
   lighterBody: {fileID: 631489544}
@@ -7362,6 +7363,10 @@ PrefabInstance:
     - target: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
       propertyPath: m_Name
       value: XR Device Simulator
+      objectReference: {fileID: 0}
+    - target: {fileID: 6598815579406187037, guid: 18ddb545287c546e19cc77dc9fbb2189, type: 3}
+      propertyPath: m_TagString
+      value: EditorOnly
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
