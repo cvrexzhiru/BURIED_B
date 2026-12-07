@@ -1,5 +1,16 @@
 # 개발 로그
 
+## 2026-12-07 — 4단계: 게임 흐름 (시작 화면 → 눈 뜨기 → 플레이)
+
+- 상태: [PC 문법 확인] / [PC 컴파일·런타임 확인 필요] / [VR 검증 필요]
+- 결정: 시작은 트리거(VR)/Enter(PC), 눈 뜨기는 눈꺼풀+밝기 약 7초(+시작 전 0.8초 암전), 깨어나는 동안 고개·손 이동 허용·라이터만 잠금, 연료는 눈 뜨기 후 감소.
+- 추가: `GameFlowManager`(상태 Title/WakingUp/Playing/Failed/Escaped, StateChanged 이벤트, TriggerEscape), `ScreenFader`(실행 중 Screen Space - Camera 캔버스·검은 판·그라데이션 눈꺼풀 생성, 근거리 클립면 바로 앞 유지, 시작 화면용 세상 숨기기), `EyeOpeningEffect`(Inspector 곡선).
+- 시작 문구: 실행 중 World Space 캔버스를 눈앞 1.5m에 만들어 시선을 따라오게 함. 시작 화면 동안 카메라는 UI 레이어만 그려 관에 가리지 않게 함. 기본 문구는 Quest 글꼴 호환을 위해 영어(Inspector에서 변경 가능).
+- 수정: `OxygenManager` 시작 옵션(`depleteOnStart`, 기본 켜짐=기존 동작)과 `StartDepletion()`. `LighterInteractionController.GrabLocked`(잠금 중 새로 잡기만 막음). `VG_XRI_Actions`에 `StartGame`(Enter, 숫자패드 Enter, 좌우 triggerPressed).
+- 편의: 에디터 전용 `devSkipIntroInEditor`(인트로 건너뛰기), 실패 후 4초 뒤 시작 입력으로 씬 다시 시작.
+- 변경하지 않은 것: `EndHandler`(검증된 암전 그대로), 손·라이터 파지 로직, PC 시뮬레이터.
+- 에디터 작업: `BURIED > 개발 씬 > 3. 게임 흐름 오브젝트 추가` → Ctrl+S → `2. 점검`.
+
 ## 2026-12-07 — 기획 확정, VR 잡기 토글, Quest 빌드 설정 메뉴, 팀 운영 규칙
 
 - 상태: [PC 문법 확인] / [PC 컴파일 확인 필요] / [VR 검증 필요]

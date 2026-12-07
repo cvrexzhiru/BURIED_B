@@ -76,6 +76,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     internal bool IsHeld => holdingHand != null;
     internal bool IsHeldByLeftHand => holdingHand != null && holdingHand == leftHand;
     internal bool IsHeldByRightHand => holdingHand != null && holdingHand == rightHand;
+    /// <summary>true면 새로 잡을 수 없습니다(시작 화면·눈 뜨기 연출 중). 이미 들고 있으면 놓기는 됩니다.</summary>
+    internal bool GrabLocked { get; set; }
     internal event Action Released;
     private Transform originalParent;
     private bool originalIsKinematic;
@@ -452,6 +454,12 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
         }
 
+        if (GrabLocked && holdingHand != hand)
+        {
+            Debug.Log($"[라이터 진단] {handName} 클릭 무시: 지금은 잡을 수 없는 상태입니다(게임 흐름 잠금).", this);
+            return;
+        }
+
         if (holdingHand == hand)
         {
             Debug.Log($"[라이터 진단] {handName} 클릭: 들고 있는 라이터를 놓습니다.", this);
@@ -476,6 +484,9 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void TryGrabWithHand(HandBinding hand)
     {
+        if (GrabLocked)
+            return;
+
         if (holdingHand == hand || holdingHand != null || hand == null || hand.MotionAnchor == null)
             return;
 
