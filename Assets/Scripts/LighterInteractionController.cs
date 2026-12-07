@@ -4,8 +4,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// PC 테스트용 마우스 입력으로 라이터를 가까운 손에 붙이고 손 표시를 전환합니다.
-/// 손 리그와 씬 참조는 Inspector에서 연결해야 합니다.
+/// 손으로 쥐는 물체(라이터, 망치 등)를 가까운 손에 붙이고 손 표시를 전환합니다.
+/// PC는 마우스 클릭, VR은 그립 입력을 씁니다. 손 리그와 씬 참조는 Inspector에서 연결해야 합니다.
+/// 같은 컴포넌트를 여러 물체에 붙일 수 있으며, 한 손에는 물체 하나만 쥡니다.
+/// 이름은 라이터에서 시작해 그대로 두었습니다(필드 이름을 바꾸면 씬 연결이 끊어집니다).
 /// </summary>
 [DefaultExecutionOrder(34000)]
 public sealed class LighterInteractionController : MonoBehaviour
@@ -67,6 +69,10 @@ public sealed class LighterInteractionController : MonoBehaviour
     private bool leftGripPressed;
     private bool rightGripPressed;
 
+    [Header("진단 로그")]
+    [Tooltip("끄면 파지·해제 상세 진단 로그를 남기지 않습니다. 라이터 외의 물체(망치 등)는 꺼 두는 것을 권장합니다.")]
+    [SerializeField] private bool logDiagnostics = true;
+
     [Header("라이터 물리")]
     [SerializeField] private Rigidbody lighterBody;
     [SerializeField] private Collider[] lighterColliders = Array.Empty<Collider>();
@@ -79,6 +85,15 @@ public sealed class LighterInteractionController : MonoBehaviour
     /// <summary>true면 새로 잡을 수 없습니다(시작 화면·눈 뜨기 연출 중). 이미 들고 있으면 놓기는 됩니다.</summary>
     internal bool GrabLocked { get; set; }
     internal event Action Released;
+    /// <summary>손에 쥔 직후 호출됩니다.</summary>
+    internal event Action Grabbed;
+
+    // 한 손에는 물체 하나만 쥡니다. 손목별로 지금 쥔 물체와 마지막으로 바뀐 프레임을 기록해
+    // 같은 입력 한 번에 '놓기'와 '다른 물체 잡기'가 함께 일어나지 않게 합니다.
+    private static readonly List<LighterInteractionController> Instances = new List<LighterInteractionController>();
+    private static readonly Dictionary<Transform, LighterInteractionController> HandOwners =
+        new Dictionary<Transform, LighterInteractionController>();
+    private static readonly Dictionary<Transform, int> HandChangedFrames = new Dictionary<Transform, int>();
     private Transform originalParent;
     private bool originalIsKinematic;
     private bool originalUseGravity;
@@ -124,8 +139,19 @@ public sealed class LighterInteractionController : MonoBehaviour
     private Quaternion previousGrabTraceRootRotation;
 #endif
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSharedHandState()
+    {
+        // 도메인 리로드를 끈 Play 모드에서도 이전 실행의 손 기록이 남지 않게 합니다.
+        Instances.Clear();
+        HandOwners.Clear();
+        HandChangedFrames.Clear();
+    }
+
     private void OnEnable()
     {
+        if (!Instances.Contains(this))
+            Instances.Add(this);
         Subscribe(leftGrabAction, OnLeftGrabPerformed, OnLeftGrabCanceled);
         Subscribe(rightGrabAction, OnRightGrabPerformed, OnRightGrabCanceled);
     }
@@ -170,7 +196,7 @@ public sealed class LighterInteractionController : MonoBehaviour
             Vector3 rootBeforeBoundary = transform.position;
             Vector3 bodyBeforeBoundary = lighterBody.position;
             KeepLighterInsideCoffin();
-            if (releaseDiagnosticFixedSteps > 0)
+            if (releaseDiagnosticFixedSteps > 0 && logDiagnostics)
             {
                 Debug.Log($"[라이터 해제 경계 추적] 원인={releaseDiagnosticSource}, " +
                     $"단계={3 - releaseDiagnosticFixedSteps}, 프레임={Time.frameCount}, " +
@@ -181,6 +207,12 @@ public sealed class LighterInteractionController : MonoBehaviour
 
         if (releaseDiagnosticFixedSteps <= 0)
             return;
+
+        if (!logDiagnostics)
+        {
+            releaseDiagnosticFixedSteps = 0;
+            return;
+        }
 
         string stage = $"해제 후 물리 단계 {3 - releaseDiagnosticFixedSteps} ({releaseDiagnosticSource})";
         LogReleasePoseDiagnostic(stage, releaseDiagnosticHandAnchor);
@@ -243,7 +275,7 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void LogHeldPoseAnomaly(Transform anchor)
     {
-        if (anchor == null || heldPoseDiagnosticLogCount >= MaxHeldPoseDiagnosticLogs)
+        if (!logDiagnostics || anchor == null || heldPoseDiagnosticLogCount >= MaxHeldPoseDiagnosticLogs)
             return;
 
         Collider gripCollider = GetGripCollider();
@@ -450,33 +482,37 @@ public sealed class LighterInteractionController : MonoBehaviour
     {
         if (Cursor.lockState != CursorLockMode.Locked)
         {
-            Debug.Log($"[라이터 진단] {handName} 클릭 무시: Game 뷰 커서가 잠기지 않았습니다.", this);
+            if (logDiagnostics)
+                Debug.Log($"[{name} 진단] {handName} 클릭 무시: Game 뷰 커서가 잠기지 않았습니다.", this);
             return;
         }
 
         if (GrabLocked && holdingHand != hand)
         {
-            Debug.Log($"[라이터 진단] {handName} 클릭 무시: 지금은 잡을 수 없는 상태입니다(게임 흐름 잠금).", this);
+            if (logDiagnostics)
+                Debug.Log($"[{name} 진단] {handName} 클릭 무시: 지금은 잡을 수 없는 상태입니다(게임 흐름 잠금).", this);
             return;
         }
 
         if (holdingHand == hand)
         {
-            Debug.Log($"[라이터 진단] {handName} 클릭: 들고 있는 라이터를 놓습니다.", this);
+            Debug.Log($"[{name} 진단] {handName} 클릭: 들고 있는 {name}을(를) 놓습니다.", this);
             ReleaseLighter($"{handName} 마우스 클릭");
             return;
         }
 
         if (holdingHand != null || hand == null || hand.MotionAnchor == null)
         {
-            Debug.Log($"[라이터 진단] {handName} 클릭 거부: 다른 손이 들고 있거나 손목 참조가 없습니다.", this);
+            if (logDiagnostics)
+                Debug.Log($"[{name} 진단] {handName} 클릭 거부: 다른 손이 들고 있거나 손목 참조가 없습니다.", this);
             return;
         }
 
         float surfaceGap = GetHandToLighterSurfaceGap(hand);
         bool inRange = surfaceGap <= grabDistance;
-        Debug.Log($"[라이터 진단] {handName} 클릭: 손 표면 간격={surfaceGap:F3}m, 허용={grabDistance:F3}m, 판정={(inRange ? "획득" : "범위 밖")}", this);
-        if (!inRange)
+        if (logDiagnostics || inRange)
+            Debug.Log($"[{name} 진단] {handName} 클릭: 손 표면 간격={surfaceGap:F3}m, 허용={grabDistance:F3}m, 판정={(inRange ? "획득" : "범위 밖")}", this);
+        if (!inRange || !CanClaimHand(hand, surfaceGap, handName))
             return;
 
         GrabWithHand(hand);
@@ -490,8 +526,55 @@ public sealed class LighterInteractionController : MonoBehaviour
         if (holdingHand == hand || holdingHand != null || hand == null || hand.MotionAnchor == null)
             return;
 
-        if (GetHandToLighterSurfaceGap(hand) <= grabDistance)
+        float surfaceGap = GetHandToLighterSurfaceGap(hand);
+        if (surfaceGap <= grabDistance && CanClaimHand(hand, surfaceGap, hand == leftHand ? "왼쪽" : "오른쪽"))
             GrabWithHand(hand);
+    }
+
+    /// <summary>
+    /// 이 손으로 이 물체를 잡아도 되는지 확인합니다.
+    /// 다른 물체를 쥔 손, 이번 프레임에 막 물체를 놓은 손은 잡지 않고,
+    /// 손이 여러 물체에 동시에 닿아 있으면 더 가까운 물체에 양보합니다.
+    /// </summary>
+    private bool CanClaimHand(HandBinding hand, float surfaceGap, string handName)
+    {
+        Transform wrist = hand != null ? hand.MotionAnchor : null;
+        if (wrist == null)
+            return false;
+
+        if (HandOwners.TryGetValue(wrist, out LighterInteractionController owner) && owner != null && owner != this)
+        {
+            Debug.Log($"[{name} 진단] {handName} 손은 이미 {owner.name}을(를) 쥐고 있어 잡지 않습니다.", this);
+            return false;
+        }
+
+        if (HandChangedFrames.TryGetValue(wrist, out int changedFrame) && changedFrame == Time.frameCount)
+            return false;
+
+        foreach (LighterInteractionController other in Instances)
+        {
+            if (other == null || other == this || !other.isActiveAndEnabled || other.IsHeld || other.GrabLocked)
+                continue;
+
+            HandBinding otherHand = other.FindBindingForWrist(wrist);
+            if (otherHand == null)
+                continue;
+
+            float otherGap = other.GetHandToLighterSurfaceGap(otherHand);
+            if (otherGap <= other.grabDistance && otherGap < surfaceGap)
+                return false;
+        }
+
+        return true;
+    }
+
+    private HandBinding FindBindingForWrist(Transform wrist)
+    {
+        if (leftHand != null && leftHand.MotionAnchor == wrist)
+            return leftHand;
+        if (rightHand != null && rightHand.MotionAnchor == wrist)
+            return rightHand;
+        return null;
     }
 
     private float GetHandToLighterSurfaceGap(HandBinding hand)
@@ -723,7 +806,8 @@ public sealed class LighterInteractionController : MonoBehaviour
             hand.MotionAnchor, lighterColliders);
 
         Vector3 colliderCenter = gripCollider != null ? GetColliderCenterWorld(gripCollider) : transform.position;
-        Debug.Log($"[라이터 파지 진단] 손목 월드={hand.MotionAnchor.position:F3}, Collider 중심={colliderCenter:F3}, " +
+        if (logDiagnostics)
+            Debug.Log($"[라이터 파지 진단] 손목 월드={hand.MotionAnchor.position:F3}, Collider 중심={colliderCenter:F3}, " +
             $"손목기준 루트 위치={holdingHandLocalPosition:F3}, 손목기준 루트 회전={holdingHandLocalRotation.eulerAngles:F1}, " +
             $"월드 회전={transform.eulerAngles:F1}, Collider 중심 오프셋={holdingGripCenterOffsetLocal:F3}", this);
 #if UNITY_EDITOR
@@ -735,6 +819,10 @@ public sealed class LighterInteractionController : MonoBehaviour
         SetHandVisible(hand, false);
         if (hand.GripPose != null)
             hand.GripPose.SetGripping(true);
+
+        HandOwners[hand.MotionAnchor] = this;
+        HandChangedFrames[hand.MotionAnchor] = Time.frameCount;
+        Grabbed?.Invoke();
     }
 
     private void AlignLighterLongAxisToCoffinUp(Collider gripCollider, Vector3 preservedGripCenter)
@@ -763,6 +851,12 @@ public sealed class LighterInteractionController : MonoBehaviour
 
         releaseDiagnosticSource = releaseSource;
         HandBinding releasedHand = holdingHand;
+        if (releasedHand.MotionAnchor != null)
+        {
+            if (HandOwners.TryGetValue(releasedHand.MotionAnchor, out LighterInteractionController owner) && owner == this)
+                HandOwners.Remove(releasedHand.MotionAnchor);
+            HandChangedFrames[releasedHand.MotionAnchor] = Time.frameCount;
+        }
         LogReleasePoseDiagnostic("해제 입력 직전", releasedHand.MotionAnchor);
         PcSimulatorHandControls.UnregisterHeldObjectBoundary(releasedHand.MotionAnchor);
         heldObjectBoundaryManagedByPc = false;
@@ -806,7 +900,8 @@ public sealed class LighterInteractionController : MonoBehaviour
         Vector3 releaseColliderCenter = releaseGripCollider != null
             ? GetColliderCenterWorld(releaseGripCollider)
             : releasePosition;
-        Debug.Log($"[라이터 해제] 루트 원점={releasePosition:F3}, Collider 중심={releaseColliderCenter:F3}, " +
+        if (logDiagnostics)
+            Debug.Log($"[라이터 해제] 루트 원점={releasePosition:F3}, Collider 중심={releaseColliderCenter:F3}, " +
             $"손목 위치={releasedAnchorPosition:F3}, Collider와손목 차이={(releaseColliderCenter - releasedAnchorPosition):F3}, " +
             $"루트와손목 차이={(releasePosition - releasedAnchorPosition):F3}, " +
             $"회전={releaseRotation.eulerAngles:F1}, 원래 부모={parentName}, 입력={releaseSource}, 프레임={Time.frameCount}", this);
@@ -831,7 +926,8 @@ public sealed class LighterInteractionController : MonoBehaviour
             RestoreHandVisibility(releasedHand);
         }
 #if UNITY_EDITOR
-        Debug.Log($"[라이터 PC 손 재기준화] 입력={releaseSource}, 손={(releasedHand == leftHand ? "왼손" : "오른손")}, " +
+        if (logDiagnostics)
+            Debug.Log($"[라이터 PC 손 재기준화] 입력={releaseSource}, 손={(releasedHand == leftHand ? "왼손" : "오른손")}, " +
             $"적용={pcHandRebased}, 손목={releasedHand.MotionAnchor.position:F3}, 프레임={Time.frameCount}", this);
 #endif
         LogReleasePoseDiagnostic(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후", releasedHand.MotionAnchor);
@@ -881,6 +977,9 @@ public sealed class LighterInteractionController : MonoBehaviour
 #if UNITY_EDITOR
     private void LogGrabTransitionDiagnostic(string stage, HandBinding hand)
     {
+        if (!logDiagnostics)
+            return;
+
         Transform anchor = hand != null ? hand.MotionAnchor : null;
         Vector3 anchorPosition = anchor != null ? anchor.position : Vector3.positiveInfinity;
         Quaternion anchorRotation = anchor != null ? anchor.rotation : Quaternion.identity;
@@ -939,6 +1038,9 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void LogReleasePoseDiagnostic(string stage, Transform handAnchor)
     {
+        if (!logDiagnostics)
+            return;
+
         Collider gripCollider = GetGripCollider();
         Vector3 colliderCenter = gripCollider != null
             ? GetColliderCenterWorld(gripCollider)
@@ -964,6 +1066,9 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void LogLighterPoseDiagnostic(string stage, Transform handAnchor)
     {
+        if (!logDiagnostics)
+            return;
+
         Collider gripCollider = GetGripCollider();
         Vector3 colliderCenter = gripCollider != null ? GetColliderCenterWorld(gripCollider) : transform.position;
         Vector3 colliderBoundsCenter = gripCollider != null ? gripCollider.bounds.center : colliderCenter;
@@ -993,6 +1098,9 @@ public sealed class LighterInteractionController : MonoBehaviour
     private void LogCameraRelativeLighterDiagnostic(string stage, Transform handAnchor)
     {
 #if UNITY_EDITOR
+        if (!logDiagnostics)
+            return;
+
         Camera viewCamera = Camera.main;
         if (viewCamera == null)
         {
@@ -1122,7 +1230,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         Vector3 correctionWorld = areaTransform.TransformVector(correctionLocal);
         if (holdingHand != null)
         {
-            if (!hasLoggedHeldBoundaryCorrection)
+            if (!hasLoggedHeldBoundaryCorrection && logDiagnostics)
             {
                 Debug.Log($"[라이터 경계] 파지 중 보정: 중심 로컬={centerLocal:F3}, 보정 로컬={correctionLocal:F3}", this);
                 hasLoggedHeldBoundaryCorrection = true;
@@ -1132,7 +1240,7 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
         }
 
-        if (!hasLoggedFreeBoundaryCorrection)
+        if (!hasLoggedFreeBoundaryCorrection && logDiagnostics)
         {
             Debug.Log($"[라이터 경계] 낙하 중 보정: 중심 로컬={centerLocal:F3}, 보정 로컬={correctionLocal:F3}", this);
             hasLoggedFreeBoundaryCorrection = true;
@@ -1189,6 +1297,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         Unsubscribe(rightGrabAction, OnRightGrabPerformed, OnRightGrabCanceled);
         ReleaseLighter("컴포넌트 비활성화", false);
         RestorePendingHandVisibility();
+        Instances.Remove(this);
     }
 
     private void OnApplicationFocus(bool hasFocus)

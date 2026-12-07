@@ -61,9 +61,7 @@ public static class BuriedDevSceneSetup
         report.AppendLine($"- 열린 씬: {scene.path}");
 
         // 3) 4) 라이터 연결
-        LighterInteractionController lighter = Object
-            .FindObjectsByType<LighterInteractionController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-            .FirstOrDefault(c => c.gameObject.scene == scene);
+        LighterInteractionController lighter = FindLighterInteraction(scene);
         if (lighter == null)
         {
             report.AppendLine("- [실패] 씬에서 LighterInteractionController를 찾지 못했습니다.");
@@ -126,9 +124,7 @@ public static class BuriedDevSceneSetup
             return;
         }
 
-        LighterInteractionController lighter = Object
-            .FindObjectsByType<LighterInteractionController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-            .FirstOrDefault(c => c.gameObject.scene == scene);
+        LighterInteractionController lighter = FindLighterInteraction(scene);
         if (lighter == null)
         {
             report.AppendLine("- [확인 필요] LighterInteractionController가 없습니다.");
@@ -156,6 +152,7 @@ public static class BuriedDevSceneSetup
         }
 
         ReportGameFlow(scene, report);
+        ReportHammerCycle(scene, report);
         Finish(report);
     }
 
@@ -206,7 +203,7 @@ public static class BuriedDevSceneSetup
         flow = GetOrAdd<GameFlowManager>(host, report);
 
         OxygenManager oxygen = FindInScene<OxygenManager>(scene);
-        LighterInteractionController lighter = FindInScene<LighterInteractionController>(scene);
+        LighterInteractionController lighter = FindLighterInteraction(scene);
         InputActionReference startReference = AssetDatabase.LoadAllAssetsAtPath(InputAssetPath)
             .OfType<InputActionReference>()
             .FirstOrDefault(r => r.action != null && r.action.name == "StartGame");
@@ -239,6 +236,370 @@ public static class BuriedDevSceneSetup
         Selection.activeGameObject = host;
         report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
         Finish(report);
+    }
+
+    private const string MaterialFolder = "Assets/ProjectOwned/Materials";
+    private const string LidSurfaceName = "CoffinInteriorCover";
+
+    [MenuItem("BURIED/개발 씬/4. 망치·관 파괴·탈출 오브젝트 추가 (5단계)")]
+    private static void SetupHammerCycle()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        LighterInteractionController lighter = FindLighterInteraction(scene);
+        if (flow == null || lighter == null)
+        {
+            EditorUtility.DisplayDialog("BURIED",
+                "GameFlowManager 또는 라이터(LighterInteractionController)를 찾지 못했습니다.\n먼저 메뉴 1번과 3번을 실행하세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 망치·관 파괴 설정",
+                "다음 작업을 합니다.\n\n" +
+                "1) Assets/ProjectOwned/Materials에 임시 재질 4개(망치 손잡이·머리, 금, 새는 빛)를 만듭니다. 이미 있으면 그대로 씁니다.\n" +
+                "2) 관 안 오른손 옆에 임시 망치 'Hammer'(기본 도형)를 만들고 라이터와 같은 잡기 설정을 복사합니다.\n" +
+                "3) 관(Box)에 BreakableCoffin과 부서질 때 켜지는 빛 'BreakLight'를 추가합니다.\n" +
+                "4) GameFlow에 HintPresenter와 UiTextSettings를 추가하고 서로 연결합니다.\n\n" +
+                "이미 있는 것은 새로 만들지 않고 연결만 확인합니다. 씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+
+        // 관 정보는 라이터 설정에서 가져옵니다.
+        var lighterSerialized = new SerializedObject(lighter);
+        BoxCollider interior = lighterSerialized.FindProperty("coffinInterior").objectReferenceValue as BoxCollider;
+        if (interior == null)
+        {
+            report.AppendLine("- [실패] 라이터의 coffinInterior(관 안쪽 BoxCollider)가 비어 있어 진행할 수 없습니다.");
+            Finish(report);
+            return;
+        }
+
+        Transform coffinRoot = interior.transform;
+        Transform lidSurface = FindChildRecursive(coffinRoot, LidSurfaceName);
+        report.AppendLine(lidSurface != null
+            ? $"- 관 뚜껑 면: {lidSurface.name}"
+            : $"- [확인 필요] '{LidSurfaceName}'을(를) 찾지 못했습니다. BreakableCoffin의 Lid Surface를 직접 연결하세요.");
+
+        // 1) 재질
+        Material handleMaterial = GetOrCreateMaterial("M_HammerHandle", false, new Color(0.36f, 0.22f, 0.12f), 0f, 0.3f, report);
+        Material headMaterial = GetOrCreateMaterial("M_HammerHead", false, new Color(0.38f, 0.38f, 0.4f), 0.8f, 0.55f, report);
+        Material crackMaterial = GetOrCreateMaterial("M_LidCrack", false, new Color(0.03f, 0.025f, 0.02f), 0f, 0f, report);
+        Material leakMaterial = GetOrCreateMaterial("M_LidLightLeak", true, new Color(1f, 0.92f, 0.75f), 0f, 0f, report);
+
+        // 4) 문구 설정 (망치보다 먼저 만들어 연결에 씁니다)
+        GameObject flowHost = flow.gameObject;
+        UiTextSettings textSettings = GetOrAdd<UiTextSettings>(flowHost, report);
+        HintPresenter hint = GetOrAdd<HintPresenter>(flowHost, report);
+        ScreenFader fader = flowHost.GetComponent<ScreenFader>();
+        var hintSerialized = new SerializedObject(hint);
+        SetReference(hintSerialized, "textSettings", textSettings, "안내 문구: UiTextSettings", report);
+        SetReference(hintSerialized, "screenFader", fader, "안내 문구: ScreenFader", report);
+        hintSerialized.ApplyModifiedProperties();
+        var flowSerialized = new SerializedObject(flow);
+        SetReference(flowSerialized, "textSettings", textSettings, "게임 흐름: UiTextSettings", report);
+        flowSerialized.ApplyModifiedProperties();
+
+        // 3) 관 파괴
+        BreakableCoffin coffin = coffinRoot.GetComponent<BreakableCoffin>();
+        if (coffin == null)
+        {
+            coffin = Undo.AddComponent<BreakableCoffin>(coffinRoot.gameObject);
+            report.AppendLine($"- {coffinRoot.name}에 BreakableCoffin 추가");
+        }
+        else
+        {
+            report.AppendLine($"- 기존 BreakableCoffin 사용 ({coffinRoot.name})");
+        }
+
+        Light breakLight = FindChildRecursive(coffinRoot, "BreakLight")?.GetComponent<Light>();
+        if (breakLight == null)
+        {
+            var lightObject = new GameObject("BreakLight");
+            Undo.RegisterCreatedObjectUndo(lightObject, "Create BreakLight");
+            lightObject.transform.SetParent(coffinRoot, false);
+            float lidHeight = interior.center.y + interior.size.y * 0.5f;
+            lightObject.transform.localPosition = interior.center + Vector3.up * (lidHeight + 0.6f);
+            lightObject.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // 관 안쪽(아래)을 향함
+            breakLight = lightObject.AddComponent<Light>();
+            breakLight.type = LightType.Spot;
+            breakLight.spotAngle = 110f;
+            breakLight.range = 3f;
+            breakLight.color = new Color(1f, 0.95f, 0.85f);
+            breakLight.intensity = 0f;
+            breakLight.shadows = LightShadows.None; // Quest 성능을 위해 그림자 없음
+            breakLight.enabled = false;
+            report.AppendLine("- 'BreakLight'(스포트 조명, 꺼진 상태, 그림자 없음) 추가");
+        }
+
+        var coffinSerialized = new SerializedObject(coffin);
+        SetReference(coffinSerialized, "gameFlow", flow, "관 파괴: GameFlowManager", report);
+        SetReference(coffinSerialized, "coffinInterior", interior, "관 파괴: 관 안쪽", report);
+        if (lidSurface != null)
+        {
+            SetReference(coffinSerialized, "lidSurface", lidSurface, "관 파괴: 뚜껑 면", report);
+            SetArrayIfEmpty(coffinSerialized, "lidRenderers", lidSurface.GetComponents<Renderer>(), "관 파괴: 뚜껑 Renderer", report);
+            SetArrayIfEmpty(coffinSerialized, "lidColliders", lidSurface.GetComponents<Collider>(), "관 파괴: 뚜껑 Collider", report);
+        }
+
+        MeshFilter coffinMesh = coffinRoot.GetComponent<MeshFilter>();
+        if (coffinMesh != null)
+            SetArrayIfEmpty(coffinSerialized, "openTopMeshes", new Object[] { coffinMesh }, "관 파괴: 위쪽을 열 관 메시", report);
+        SetReference(coffinSerialized, "crackMaterial", crackMaterial, "관 파괴: 금 재질", report);
+        SetReference(coffinSerialized, "lightLeakMaterial", leakMaterial, "관 파괴: 새는 빛 재질", report);
+        SetReference(coffinSerialized, "breakLight", breakLight, "관 파괴: 부서질 때 빛", report);
+        coffinSerialized.ApplyModifiedProperties();
+
+        // 2) 망치
+        HammerStrike strike = FindInScene<HammerStrike>(scene);
+        GameObject hammer;
+        Transform head;
+        if (strike != null)
+        {
+            hammer = strike.gameObject;
+            head = FindChildRecursive(hammer.transform, "Head");
+            report.AppendLine($"- 기존 망치 사용: {hammer.name}");
+        }
+        else
+        {
+            hammer = CreatePlaceholderHammer(coffinRoot, interior, handleMaterial, headMaterial, out head);
+            report.AppendLine("- 임시 망치 'Hammer' 생성 (손잡이 26cm, 관 안 오른손 옆 바닥 쪽)");
+        }
+
+        LighterInteractionController hammerGrab = hammer.GetComponent<LighterInteractionController>();
+        if (hammerGrab == null)
+        {
+            hammerGrab = Undo.AddComponent<LighterInteractionController>(hammer);
+            // 손 연결, 잡기 입력, 잡기 거리, 관 경계는 라이터와 같게 복사하고 물체 고유 값만 바꿉니다.
+            EditorUtility.CopySerialized(lighter, hammerGrab);
+            var grabSerialized = new SerializedObject(hammerGrab);
+            grabSerialized.FindProperty("lighterBody").objectReferenceValue = hammer.GetComponent<Rigidbody>();
+            SerializedProperty colliders = grabSerialized.FindProperty("lighterColliders");
+            Collider[] hammerColliders = hammer.GetComponentsInChildren<Collider>(true);
+            colliders.arraySize = hammerColliders.Length;
+            for (int i = 0; i < hammerColliders.Length; i++)
+                colliders.GetArrayElementAtIndex(i).objectReferenceValue = hammerColliders[i];
+            grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = false;
+            grabSerialized.FindProperty("logDiagnostics").boolValue = false;
+            grabSerialized.FindProperty("leftHand.gripPose").objectReferenceValue = null;
+            grabSerialized.FindProperty("rightHand.gripPose").objectReferenceValue = null;
+            grabSerialized.ApplyModifiedPropertiesWithoutUndo();
+            report.AppendLine("- 망치에 잡기 컴포넌트 추가 (라이터의 손·입력·거리 설정 복사, 진단 로그 끔, 방향 자동 정렬 끔)");
+        }
+
+        if (strike == null)
+            strike = Undo.AddComponent<HammerStrike>(hammer);
+        var strikeSerialized = new SerializedObject(strike);
+        SetReference(strikeSerialized, "grab", hammerGrab, "망치 타격: 잡기", report);
+        SetReference(strikeSerialized, "headPoint", head, "망치 타격: 머리", report);
+        SetReference(strikeSerialized, "coffinInterior", interior, "망치 타격: 관 안쪽", report);
+        SetReference(strikeSerialized, "target", coffin, "망치 타격: 관", report);
+        strikeSerialized.ApplyModifiedProperties();
+
+        HammerObjective objective = hammer.GetComponent<HammerObjective>();
+        if (objective == null)
+            objective = Undo.AddComponent<HammerObjective>(hammer);
+        var objectiveSerialized = new SerializedObject(objective);
+        SetReference(objectiveSerialized, "gameFlow", flow, "망치 목표: GameFlowManager", report);
+        SetReference(objectiveSerialized, "grab", hammerGrab, "망치 목표: 잡기", report);
+        SetReference(objectiveSerialized, "hint", hint, "망치 목표: 안내 문구", report);
+        SetReference(objectiveSerialized, "coffin", coffin, "망치 목표: 관", report);
+        objectiveSerialized.ApplyModifiedProperties();
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = hammer;
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. Scene 뷰에서 망치 위치를 확인한 뒤 Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
+    private static GameObject CreatePlaceholderHammer(Transform coffinRoot, BoxCollider interior,
+        Material handleMaterial, Material headMaterial, out Transform head)
+    {
+        var hammer = new GameObject("Hammer");
+        Undo.RegisterCreatedObjectUndo(hammer, "Create Hammer");
+        SceneManager.MoveGameObjectToScene(hammer, coffinRoot.gameObject.scene);
+
+        // 관 기준 오른쪽(+x), 허리 쪽, 바닥보다 조금 위. 시작하면 바닥으로 떨어집니다.
+        Vector3 localPosition = interior.center + new Vector3(0.2f, -interior.size.y * 0.5f + 0.08f, -0.25f);
+        hammer.transform.SetPositionAndRotation(
+            coffinRoot.TransformPoint(localPosition),
+            coffinRoot.rotation * Quaternion.Euler(90f, 0f, 0f)); // 손잡이(로컬 Y)를 관 길이 방향으로 눕힘
+
+        var body = hammer.AddComponent<Rigidbody>();
+        body.mass = 0.6f;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+        GameObject handle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        handle.name = "Handle";
+        handle.transform.SetParent(hammer.transform, false);
+        handle.transform.localPosition = Vector3.zero;
+        handle.transform.localScale = new Vector3(0.03f, 0.26f, 0.03f);
+        handle.GetComponent<MeshRenderer>().sharedMaterial = handleMaterial;
+
+        GameObject headObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        headObject.name = "Head";
+        headObject.transform.SetParent(hammer.transform, false);
+        headObject.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+        headObject.transform.localScale = new Vector3(0.11f, 0.04f, 0.04f);
+        headObject.GetComponent<MeshRenderer>().sharedMaterial = headMaterial;
+
+        head = headObject.transform;
+        return hammer;
+    }
+
+    private static Material GetOrCreateMaterial(string name, bool unlit, Color color, float metallic, float smoothness,
+        StringBuilder report)
+    {
+        string path = $"{MaterialFolder}/{name}.mat";
+        Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+            return existing;
+
+        Shader shader = Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit");
+        if (shader == null)
+        {
+            report.AppendLine($"- [확인 필요] URP 셰이더를 찾지 못해 {name} 재질을 만들지 못했습니다.");
+            return null;
+        }
+
+        if (!AssetDatabase.IsValidFolder(MaterialFolder))
+            AssetDatabase.CreateFolder("Assets/ProjectOwned", "Materials");
+
+        var material = new Material(shader) { name = name };
+        material.SetColor("_BaseColor", color);
+        if (!unlit)
+        {
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+        }
+
+        AssetDatabase.CreateAsset(material, path);
+        AssetDatabase.SaveAssets();
+        report.AppendLine($"- 재질 생성: {path}");
+        return material;
+    }
+
+    private static void SetArrayIfEmpty(SerializedObject serialized, string path, Object[] values, string label,
+        StringBuilder report)
+    {
+        SerializedProperty property = serialized.FindProperty(path);
+        if (property == null || !property.isArray)
+        {
+            report.AppendLine($"- [실패] {path} 필드를 찾지 못했습니다.");
+            return;
+        }
+
+        if (property.arraySize > 0)
+        {
+            report.AppendLine($"- {label}: 이미 {property.arraySize}개 연결됨, 유지");
+            return;
+        }
+
+        Object[] valid = values.Where(v => v != null).ToArray();
+        property.arraySize = valid.Length;
+        for (int i = 0; i < valid.Length; i++)
+            property.GetArrayElementAtIndex(i).objectReferenceValue = valid[i];
+        report.AppendLine($"- {label}: {valid.Length}개 연결");
+    }
+
+    private static Transform FindChildRecursive(Transform root, string childName)
+    {
+        if (root == null)
+            return null;
+
+        foreach (Transform child in root)
+        {
+            if (child.name == childName)
+                return child;
+            Transform found = FindChildRecursive(child, childName);
+            if (found != null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private static void ReportHammerCycle(Scene scene, StringBuilder report)
+    {
+        HammerStrike strike = FindInScene<HammerStrike>(scene);
+        if (strike == null)
+        {
+            report.AppendLine("- [확인 필요] 망치(HammerStrike)가 없습니다 (메뉴 4번으로 추가).");
+            return;
+        }
+
+        var strikeSerialized = new SerializedObject(strike);
+        ReportReference(strikeSerialized, "grab", "망치: 잡기", report);
+        ReportReference(strikeSerialized, "headPoint", "망치: 머리", report);
+        ReportReference(strikeSerialized, "coffinInterior", "망치: 관 안쪽", report);
+        ReportReference(strikeSerialized, "target", "망치: 관(BreakableCoffin)", report);
+
+        HammerObjective objective = strike.GetComponent<HammerObjective>();
+        if (objective != null)
+        {
+            var objectiveSerialized = new SerializedObject(objective);
+            ReportReference(objectiveSerialized, "gameFlow", "망치 목표: GameFlowManager", report);
+            ReportReference(objectiveSerialized, "hint", "망치 목표: 안내 문구", report);
+            SerializedProperty available = objectiveSerialized.FindProperty("startAvailable");
+            SerializedProperty timing = objectiveSerialized.FindProperty("hintTiming");
+            if (available != null && timing != null)
+                report.AppendLine($"- [참고] 망치 처음부터 있음: {available.boolValue}, 안내 시점: {timing.enumDisplayNames[timing.enumValueIndex]}");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] 망치에 HammerObjective가 없습니다.");
+        }
+
+        BreakableCoffin coffin = FindInScene<BreakableCoffin>(scene);
+        if (coffin != null)
+        {
+            var coffinSerialized = new SerializedObject(coffin);
+            ReportReference(coffinSerialized, "gameFlow", "관 파괴: GameFlowManager", report);
+            ReportReference(coffinSerialized, "lidSurface", "관 파괴: 뚜껑 면", report);
+            ReportArray(coffinSerialized, "lidRenderers", "관 파괴: 뚜껑 Renderer", report);
+            ReportReference(coffinSerialized, "crackMaterial", "관 파괴: 금 재질", report);
+            SerializedProperty hits = coffinSerialized.FindProperty("hitsToBreak");
+            if (hits != null)
+                report.AppendLine($"- [참고] 부수는 데 필요한 타격: {hits.intValue}회");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] BreakableCoffin이 없습니다.");
+        }
+
+        UiTextSettings text = FindInScene<UiTextSettings>(scene);
+        if (text != null)
+        {
+            Object font = new SerializedObject(text).FindProperty("koreanFont").objectReferenceValue;
+            report.AppendLine(font != null
+                ? $"- [정상] 한글 폰트: {font.name} (문구 한국어 표시)"
+                : "- [참고] 한글 폰트가 비어 있어 문구는 영어로 표시됩니다 (UiTextSettings에 한글 TTF 연결 시 한국어).");
+        }
+    }
+
+    /// <summary>라이터의 잡기 컴포넌트를 찾습니다(망치에도 같은 컴포넌트가 있으므로 LighterController가 있는 쪽).</summary>
+    private static LighterInteractionController FindLighterInteraction(Scene scene)
+    {
+        LighterInteractionController[] all = Object
+            .FindObjectsByType<LighterInteractionController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(c => c.gameObject.scene == scene)
+            .ToArray();
+        return all.FirstOrDefault(c => c.GetComponent<LighterController>() != null)
+            ?? all.FirstOrDefault(c => c.GetComponent<HammerStrike>() == null);
     }
 
     private static void ReportGameFlow(Scene scene, StringBuilder report)

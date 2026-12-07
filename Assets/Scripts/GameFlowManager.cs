@@ -21,7 +21,7 @@ public sealed class GameFlowManager : MonoBehaviour
         Playing,
         /// <summary>연료(=산소) 고갈로 암전.</summary>
         Failed,
-        /// <summary>관을 부수고 탈출 (8단계에서 연결).</summary>
+        /// <summary>관을 부수고 탈출. 연료 감소 멈춤, 흰 빛과 엔딩 문구.</summary>
         Escaped
     }
 
@@ -30,19 +30,36 @@ public sealed class GameFlowManager : MonoBehaviour
     [SerializeField] private EyeOpeningEffect eyeOpening;
     [SerializeField] private OxygenManager oxygenManager;
     [SerializeField] private LighterInteractionController lighterInteraction;
-    [Tooltip("시작(및 실패 후 다시 시작) 입력. VG_XRI_Actions의 StartGame (Enter / 좌우 트리거).")]
+    [Tooltip("시작(및 실패·탈출 후 다시 시작) 입력. VG_XRI_Actions의 StartGame (Enter / 좌우 트리거).")]
     [SerializeField] private InputActionReference startAction;
+    [Tooltip("문구 언어와 폰트. 비어 있으면 영어와 기본 폰트를 씁니다.")]
+    [SerializeField] private UiTextSettings textSettings;
 
     [Header("시작 문구")]
     [SerializeField] private string titleText = "BURIED";
     [SerializeField] private string promptText = "Pull the trigger to wake up\n(PC: Enter)";
+    [SerializeField] private string promptTextKorean = "트리거를 당겨 깨어나기\n(PC: Enter)";
     [Tooltip("시작 문구가 눈앞에 떠 있는 거리(m)입니다.")]
     [SerializeField, Range(0.5f, 3f)] private float promptDistance = 1.5f;
     [SerializeField] private Color textColor = new Color(0.85f, 0.82f, 0.75f, 1f);
 
     [Header("실패 후")]
-    [Tooltip("암전이 시작된 뒤 다시 시작 입력을 받기까지 기다리는 시간(초)입니다.")]
+    [Tooltip("암전이 시작된 뒤(또는 탈출 문구가 나온 뒤) 다시 시작 입력을 받기까지 기다리는 시간(초)입니다.")]
     [SerializeField, Min(0f)] private float restartDelay = 4f;
+
+    [Header("탈출 엔딩")]
+    [Tooltip("관이 부서진 뒤 화면을 덮는 빛의 색입니다.")]
+    [SerializeField] private Color escapeFlashColor = new Color(1f, 0.97f, 0.9f, 1f);
+    [Tooltip("빛이 화면을 다 덮을 때까지 걸리는 시간(초)입니다.")]
+    [SerializeField, Min(0f)] private float escapeFlashDuration = 1.5f;
+    [Tooltip("빛이 걷히며 엔딩 문구가 드러나는 시간(초)입니다.")]
+    [SerializeField, Min(0f)] private float escapeRevealDuration = 1f;
+    [SerializeField] private Color escapeBackgroundColor = new Color(0.95f, 0.94f, 0.9f, 1f);
+    [SerializeField] private Color escapeTextColor = new Color(0.18f, 0.15f, 0.12f, 1f);
+    [SerializeField] private string escapeTitle = "ESCAPED";
+    [SerializeField] private string escapeTitleKorean = "탈출 성공";
+    [SerializeField] private string escapePrompt = "Pull the trigger to play again\n(PC: Enter)";
+    [SerializeField] private string escapePromptKorean = "트리거를 당겨 다시 시작\n(PC: Enter)";
 
     [Header("개발용 (에디터에서만 적용)")]
     [Tooltip("켜면 에디터 Play 시 시작 화면과 눈 뜨기를 건너뛰고 바로 플레이합니다. 빌드에는 영향이 없습니다.")]
@@ -51,8 +68,11 @@ public sealed class GameFlowManager : MonoBehaviour
     public GameState State { get; private set; } = GameState.Title;
     public event Action<GameState> StateChanged;
 
-    private GameObject promptRoot;
+    private WorldTextPanel promptPanel;
+    private Text titleLabel;
+    private Text promptLabel;
     private float failedTime;
+    private float restartAllowedTime = float.PositiveInfinity;
 
     private void OnEnable()
     {
@@ -85,18 +105,45 @@ public sealed class GameFlowManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (promptRoot != null && promptRoot.activeSelf)
-            FollowCamera();
+        if (promptPanel != null && promptPanel.IsVisible)
+            promptPanel.Follow(GetViewCamera(), promptDistance, 0f, snap: false);
     }
 
-    /// <summary>8단계(관 파괴)에서 탈출 시 호출합니다.</summary>
+    /// <summary>관이 부서졌을 때 BreakableCoffin이 호출합니다. 플레이 중일 때만 탈출로 넘어갑니다.</summary>
     public void TriggerEscape()
     {
         if (State != GameState.Playing)
             return;
 
         SetLighterLocked(true);
+        if (oxygenManager != null)
+            oxygenManager.StopDepletion();
         SetState(GameState.Escaped);
+        StartCoroutine(EscapeRoutine());
+    }
+
+    private IEnumerator EscapeRoutine()
+    {
+        if (screenFader != null)
+            yield return screenFader.FadeFlash(escapeFlashColor, 1f, escapeFlashDuration);
+
+        // 빛이 화면을 다 덮은 뒤 세상을 숨기고 밝은 배경 위에 엔딩 문구를 띄웁니다.
+        if (screenFader != null)
+            screenFader.SetWorldHidden(true, escapeBackgroundColor);
+
+        ShowPrompt(true,
+            UiTextSettings.Pick(textSettings, escapeTitleKorean, escapeTitle),
+            string.Empty,
+            escapeTextColor);
+
+        if (screenFader != null)
+            yield return screenFader.FadeFlash(escapeFlashColor, 0f, escapeRevealDuration);
+
+        restartAllowedTime = Time.time + restartDelay;
+        yield return new WaitForSeconds(restartDelay);
+
+        if (State == GameState.Escaped && promptLabel != null)
+            promptLabel.text = UiTextSettings.Pick(textSettings, escapePromptKorean, escapePrompt);
     }
 
     private void EnterTitle()
@@ -108,7 +155,7 @@ public sealed class GameFlowManager : MonoBehaviour
             screenFader.SetWorldHidden(true); // 세상은 숨겨서 문구만 보이게 합니다.
         }
 
-        ShowPrompt(true);
+        ShowPrompt(true, titleText, UiTextSettings.Pick(textSettings, promptTextKorean, promptText), textColor);
         SetState(GameState.Title);
     }
 
@@ -120,9 +167,18 @@ public sealed class GameFlowManager : MonoBehaviour
         }
         else if (State == GameState.Failed && Time.time - failedTime >= restartDelay)
         {
-            Debug.Log("[게임 흐름] 다시 시작합니다.", this);
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            Restart();
         }
+        else if (State == GameState.Escaped && Time.time >= restartAllowedTime)
+        {
+            Restart();
+        }
+    }
+
+    private void Restart()
+    {
+        Debug.Log("[게임 흐름] 다시 시작합니다.", this);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     private IEnumerator WakeUpRoutine()
@@ -182,70 +238,44 @@ public sealed class GameFlowManager : MonoBehaviour
             lighterInteraction.GrabLocked = locked;
     }
 
-    private void ShowPrompt(bool visible)
+    private Camera GetViewCamera()
     {
-        if (visible && promptRoot == null)
-            BuildPrompt();
-        if (promptRoot != null)
-        {
-            promptRoot.SetActive(visible);
-            if (visible)
-                FollowCamera(snap: true);
-        }
+        return screenFader != null && screenFader.TargetCamera != null ? screenFader.TargetCamera : Camera.main;
     }
 
-    private void FollowCamera(bool snap = false)
+    private void ShowPrompt(bool visible, string title = null, string prompt = null, Color? color = null)
     {
-        Camera cam = screenFader != null && screenFader.TargetCamera != null ? screenFader.TargetCamera : Camera.main;
-        if (cam == null)
+        if (visible && promptPanel == null)
+            BuildPrompt();
+        if (promptPanel == null)
             return;
 
-        // 고개를 돌려도 문구가 시야 정면에 천천히 따라오게 합니다.
-        Vector3 forward = cam.transform.forward;
-        Vector3 targetPosition = cam.transform.position + forward * promptDistance;
-        Quaternion targetRotation = Quaternion.LookRotation(forward, cam.transform.up);
-        float t = snap ? 1f : 1f - Mathf.Exp(-6f * Time.deltaTime);
-        promptRoot.transform.SetPositionAndRotation(
-            Vector3.Lerp(promptRoot.transform.position, targetPosition, t),
-            Quaternion.Slerp(promptRoot.transform.rotation, targetRotation, t));
+        if (visible)
+        {
+            Color c = color ?? textColor;
+            if (titleLabel != null)
+            {
+                titleLabel.text = title ?? string.Empty;
+                titleLabel.color = c;
+            }
+
+            if (promptLabel != null)
+            {
+                promptLabel.text = prompt ?? string.Empty;
+                promptLabel.color = c;
+            }
+        }
+
+        promptPanel.SetVisible(visible);
+        if (visible)
+            promptPanel.Follow(GetViewCamera(), promptDistance, 0f, snap: true);
     }
 
     private void BuildPrompt()
     {
-        int uiLayer = LayerMask.NameToLayer("UI");
-        promptRoot = new GameObject("StartPrompt", typeof(RectTransform), typeof(Canvas));
-        promptRoot.layer = uiLayer;
-        var canvas = promptRoot.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        var rect = promptRoot.GetComponent<RectTransform>();
-        rect.sizeDelta = new Vector2(1000f, 500f);
         // 1000px = 약 1m. promptDistance 1.5m에서 시야 중앙에 들어오는 크기입니다.
-        promptRoot.transform.localScale = Vector3.one * 0.001f;
-
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        CreateText(promptRoot.transform, "Title", titleText, font, 140, new Vector2(0f, 0.45f), new Vector2(1f, 1f), uiLayer);
-        CreateText(promptRoot.transform, "Prompt", promptText, font, 48, new Vector2(0f, 0f), new Vector2(1f, 0.45f), uiLayer);
-    }
-
-    private void CreateText(Transform parent, string name, string content, Font font, int size,
-        Vector2 anchorMin, Vector2 anchorMax, int layer)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-        go.layer = layer;
-        go.transform.SetParent(parent, false);
-        var text = go.GetComponent<Text>();
-        text.font = font;
-        text.text = content;
-        text.fontSize = size;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = textColor;
-        text.raycastTarget = false;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        var r = text.rectTransform;
-        r.anchorMin = anchorMin;
-        r.anchorMax = anchorMax;
-        r.offsetMin = Vector2.zero;
-        r.offsetMax = Vector2.zero;
+        promptPanel = new WorldTextPanel("StartPrompt", UiTextSettings.FontOf(textSettings), new Vector2(1000f, 500f));
+        titleLabel = promptPanel.AddText("Title", titleText, 140, new Vector2(0f, 0.45f), new Vector2(1f, 1f), textColor);
+        promptLabel = promptPanel.AddText("Prompt", promptText, 48, new Vector2(0f, 0f), new Vector2(1f, 0.45f), textColor);
     }
 }

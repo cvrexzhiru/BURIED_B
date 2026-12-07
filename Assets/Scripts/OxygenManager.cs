@@ -44,6 +44,12 @@ public class OxygenManager : MonoBehaviour
         isDepleting = true;
     }
 
+    /// <summary>연료(산소) 감소를 멈춥니다(탈출 성공 시). 남은 양은 그대로 둡니다.</summary>
+    public void StopDepletion()
+    {
+        isDepleting = false;
+    }
+
     private void Update()
     {
         if (isDepleted || !isDepleting)
