@@ -4,14 +4,22 @@
 - VR 1인칭 탈출 생존 퍼즐 공포 게임. 나무 관 안에서 깨어나며, 플레이어는 이동 불가, 시선과 손 상호작용만 가능하다.
 - Unity 6 (URP), XR Interaction Toolkit, VirtualGrasp (Gleechi) SDK, Free Pack - VR Hands
 - 대상 기기: Meta Quest 3S (컨트롤러). 개발 중에는 XR Device Simulator 사용.
-- 활성 씬: Assets/Scenes/SampleScene.unity. Assets/_Recovery/는 건드리지 않는다.
-- 기존 스크립트: LighterController, OxygenManager, PhysicsHand, EndHandler (Assets/Scripts)
+- 활성 씬(개발·빌드 기준): Assets/Scenes/SampleScene_WorldFramePrototype.unity (2026-12-07부터, 빌드 목록 0번). 기존 Assets/Scenes/SampleScene.unity는 빌드 목록에 비활성으로 남긴 참고용 씬이다. Assets/_Recovery/는 건드리지 않는다.
+- 기존 스크립트 (Assets/Scripts): OxygenManager, EndHandler, LighterController, LighterInteractionController, LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용)
+- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 개발 씬 설정·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
 - 연료와 산소는 같은 값이며 게이지는 하나다. 소진 시 암전 후 게임 오버. 기존 암전 연결(EndHandler)은 깨뜨리지 않는다.
 - 코드의 "Oxygen"과 기획의 "연료"는 같은 개념이다. 이름 변경은 내가 승인하기 전까지 하지 않는다.
 - 퍼즐(P1 단서 수집, P2 양철통, P3 덮개 점검, P4 자물쇠)은 확정이나 핵심 시스템 완료 전에는 범위 밖이다.
 
-## 현재 씬의 손과 라이터 (2026-11-15, main b6dc6be 저장본 기준)
-- 활성 씬은 Assets/Scenes/SampleScene.unity다. 저장본에는 XR Origin (VR) > Camera Offset > XR Controller Right 계층이 없다.
+## 현재 개발 씬 구성 (2026-12-07, SampleScene_WorldFramePrototype 기준)
+- 손 리그는 프로젝트 소유 Variant `Assets/Prefabs/ReplayBaseLinePhysicalHand_Lighter.prefab`(좌우 분리 메시 GleechiHandMesh_LeftHand/RightHand)을 사용한다. 같은 씬의 `ReplayBaseLinePhysicalHand_BURIED` 인스턴스는 비활성이다.
+- `Lighter_FBX`에 LighterInteractionController와 LighterController가 있다. PC는 좌/우 클릭 잡기·놓기, F 놓기, Space 점화. VR은 `Assets/Resources/VG_XRI_Actions.inputactions`의 GrabLeft/GrabRight(그립 유지 잡기)와 ToggleLighter(라이터를 든 손의 triggerPressed)를 쓴다.
+- 라이터를 잡으면 잡은 손의 분리 메시를 숨긴다(기획: 손 대신 라이터가 쥐어짐). LighterGripPoseController는 아직 연결하지 않았다.
+- FadeCanvas는 Screen Space - Camera이며 카메라 참조는 비어 있다. EndHandler가 실행 시 MainCamera에 연결한다. VR 세션에서는 ControllerHandPoseBridge가 카메라 근거리 클립면을 0.03m로 낮춘다.
+- 이 구성의 PC·VR 검증 상태는 docs/DEVLOG.md와 docs/VR_CHECKLIST.md를 따른다.
+
+## 이전 SampleScene의 손과 라이터 기록 (2026-11-15, main b6dc6be 저장본 기준, 참고용)
+- 이 항목은 이전 활성 씬 Assets/Scenes/SampleScene.unity 기준 기록이다. 저장본에는 XR Origin (VR) > Camera Offset > XR Controller Right 계층이 없다.
 - 씬에는 XR Device Simulator와 VirtualGrasp SDK 원본 ReplayBaseLinePhysicalHand 프리팹 인스턴스가 있다. 이 프리팹에는 내부 Origin, Main Camera, AudioListener가 있으며 MyVirtualGrasp는 Replay 모드이고 Primary Sensor Profile은 비어 있다. 따라서 현재 구성을 라이브 XRI 컨트롤러 손 리그로 간주하지 않는다.
 - 씬의 해당 인스턴스는 VG 기본 GleechiRig 메시를 사용하고, SkinnedMeshRenderer 재질에는 PolyOne Free VR Hands_M 씬 인스턴스 Override가 있다.
 - 저장된 씬에서는 UniversalController와 컨트롤러 자식 Lighter를 확인하지 못했다. Lighter_FBX는 컨트롤러 자식이 아닌 별도 씬 오브젝트이며 원본 모델은 Assets/devotid/Lighter/Models/Lighter_FBX.FBX에 있다.

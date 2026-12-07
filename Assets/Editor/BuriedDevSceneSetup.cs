@@ -148,8 +148,9 @@ public static class BuriedDevSceneSetup
         if (endHandler != null && endHandler.fadeCanvas != null)
         {
             Canvas canvas = endHandler.fadeCanvas.GetComponentInParent<Canvas>();
-            if (canvas != null && canvas.renderMode == RenderMode.ScreenSpaceCamera && canvas.worldCamera == null)
-                report.AppendLine("- [정상] FadeCanvas 카메라는 비어 있지만 실행 시 EndHandler가 MainCamera에 연결합니다.");
+            // 카메라가 빈 Screen Space - Camera 캔버스는 Unity가 ScreenSpaceOverlay로 보고합니다.
+            if (canvas != null && canvas.renderMode != RenderMode.WorldSpace && canvas.worldCamera == null)
+                report.AppendLine("- [정상] FadeCanvas 카메라는 비어 있지만 실행 시 EndHandler가 Camera 모드로 바꿔 MainCamera에 연결합니다.");
             else if (canvas != null)
                 report.AppendLine($"- [참고] FadeCanvas 모드: {canvas.renderMode}, 카메라: {(canvas.worldCamera != null ? canvas.worldCamera.name : "없음")}");
         }

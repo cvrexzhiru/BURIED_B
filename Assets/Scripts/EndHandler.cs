@@ -72,7 +72,9 @@ public class EndHandler : MonoBehaviour
             return;
 
         Canvas canvas = fadeCanvas.GetComponentInParent<Canvas>();
-        if (canvas == null || canvas.renderMode != RenderMode.ScreenSpaceCamera)
+        // "Screen Space - Camera"인데 카메라가 비어 있으면 Unity는 renderMode를 ScreenSpaceOverlay로 보고합니다.
+        // Overlay는 VR 헤드셋에 그려지지 않으므로 World Space가 아니면 Camera 모드로 맞춥니다.
+        if (canvas == null || canvas.renderMode == RenderMode.WorldSpace)
             return;
 
         Camera cam = canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
@@ -82,6 +84,7 @@ public class EndHandler : MonoBehaviour
             return;
         }
 
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
         canvas.worldCamera = cam;
         // 근거리 클립면 바로 앞에 두어 관 내부의 가까운 물체보다 앞에서 화면을 덮습니다.
         canvas.planeDistance = cam.nearClipPlane + planeOffsetFromNearClip;

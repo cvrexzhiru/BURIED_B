@@ -14,6 +14,7 @@
 - 변경하지 않은 것: 씬·프리팹 YAML, PC 시뮬레이터 손 로직, 연료 수치, VirtualGrasp SDK(`VG_Locomotion.cs.meta` 손상 포함), OpenXR 설정 파일.
 - 확인하지 못한 것: Unity 컴파일(이 환경에서는 문법 검사만 함), PC Play, Quest 3S 동작.
 - 내가 에디터에서 할 일: 컴파일 오류 확인 → `BURIED > 개발 씬 > 1` 실행 → 결과 확인 후 Ctrl+S → `2. 개발 환경 점검`으로 확인 → PC Play 회귀 확인.
+- 보완(같은 날): `개발 환경 점검`에서 FadeCanvas가 ScreenSpaceOverlay로 보고됨을 확인했다. 카메라가 빈 Screen Space - Camera 캔버스를 Unity가 Overlay로 보고하므로, `EndHandler`는 World Space가 아니면 Camera 모드로 바꾼 뒤 MainCamera에 연결하도록 수정했다. 점검 메뉴 판정도 같이 고쳤다. [PC 컴파일 확인 필요]
 - 다음 할 일: Quest 대여 시 VR_CHECKLIST의 2026-12-07 항목 수행. 근거리 클립면 보정이 12/3의 "관 밖 시점" 증상과 관련 있는지 확인한다.
 
 ## 2026-12-03 — Quest 헤드셋과 좌우 컨트롤러 포즈 연결
