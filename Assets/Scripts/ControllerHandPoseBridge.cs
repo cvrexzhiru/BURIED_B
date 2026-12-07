@@ -19,6 +19,11 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [SerializeField, Min(0f)] private float positionScale = 1f;
     [SerializeField] private bool applyRotation = true;
 
+    [Header("VR 근거리 표시")]
+    [Tooltip("VR 세션 동안 카메라 근거리 클립면을 이 값으로 낮춥니다. 손 프리팹 카메라 기본값 0.3m에서는 관 뚜껑·벽·손이 잘려 보입니다.")]
+    [SerializeField] private bool overrideVrNearClipPlane = true;
+    [SerializeField, Range(0.01f, 0.3f)] private float vrNearClipPlane = 0.03f;
+
     private readonly PoseBaseline leftBaseline = new();
     private readonly PoseBaseline rightBaseline = new();
     private Camera trackingCamera;
@@ -28,6 +33,8 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     private Pose headStartPose;
     private bool headCalibrated;
     private bool cameraDriverWasEnabled;
+    private bool nearClipOverridden;
+    private float originalNearClipPlane;
 
     private sealed class PoseBaseline
     {
@@ -108,6 +115,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
                 cameraPoseDriver.enabled = false;
             }
 
+            ApplyVrNearClipPlane();
             Debug.Log("[XR 추적] 헤드셋 포즈를 읽어 관 내부 시점에 맞췄습니다.", this);
         }
 
@@ -158,6 +166,28 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
             trackingCamera.transform.SetLocalPositionAndRotation(cameraStartPose.position, cameraStartPose.rotation);
         if (cameraPoseDriver != null)
             cameraPoseDriver.enabled = cameraDriverWasEnabled;
+        RestoreNearClipPlane();
+    }
+
+    private void ApplyVrNearClipPlane()
+    {
+        if (!overrideVrNearClipPlane || trackingCamera == null || nearClipOverridden)
+            return;
+
+        originalNearClipPlane = trackingCamera.nearClipPlane;
+        trackingCamera.nearClipPlane = vrNearClipPlane;
+        nearClipOverridden = true;
+        Debug.Log($"[XR 추적] VR 근거리 클립면 {originalNearClipPlane:F3}m → {vrNearClipPlane:F3}m", this);
+    }
+
+    private void RestoreNearClipPlane()
+    {
+        if (!nearClipOverridden)
+            return;
+
+        if (trackingCamera != null)
+            trackingCamera.nearClipPlane = originalNearClipPlane;
+        nearClipOverridden = false;
     }
 
     private static bool TryReadPose(XRNode node, out Pose pose)

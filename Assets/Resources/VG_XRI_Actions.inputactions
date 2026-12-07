@@ -227,6 +227,28 @@
                     "action": "ToggleLighter",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "b75404fb-585e-445b-8af6-fd1c076d086c",
+                    "path": "<XRController>{LeftHand}/triggerPressed",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleLighter",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "0b61d380-80c1-4a14-a733-470089796775",
+                    "path": "<XRController>{RightHand}/triggerPressed",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleLighter",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         }

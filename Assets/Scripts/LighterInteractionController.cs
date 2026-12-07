@@ -48,6 +48,10 @@ public sealed class LighterInteractionController : MonoBehaviour
     [Header("VR 잡기 입력")]
     [SerializeField] private InputActionReference leftGrabAction;
     [SerializeField] private InputActionReference rightGrabAction;
+    [Tooltip("그립 값이 이 값 이상이면 잡기를 시도합니다.")]
+    [SerializeField, Range(0.05f, 1f)] private float grabPressThreshold = 0.5f;
+    [Tooltip("잡은 손의 그립 값이 이 값 이하로 내려가면 놓습니다. 잡기 기준보다 작아야 떨림이 생기지 않습니다.")]
+    [SerializeField, Range(0f, 0.95f)] private float grabReleaseThreshold = 0.2f;
 
     [Header("라이터 물리")]
     [SerializeField] private Rigidbody lighterBody;
@@ -56,6 +60,8 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private HandBinding holdingHand;
     internal bool IsHeld => holdingHand != null;
+    internal bool IsHeldByLeftHand => holdingHand != null && holdingHand == leftHand;
+    internal bool IsHeldByRightHand => holdingHand != null && holdingHand == rightHand;
     internal event Action Released;
     private Transform originalParent;
     private bool originalIsKinematic;
@@ -583,14 +589,21 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void OnLeftGrabPerformed(InputAction.CallbackContext context)
     {
-        if (context.ReadValue<float>() > 0.5f)
-            TryGrabWithHand(leftHand);
+        HandleGrabValue(leftHand, context.ReadValue<float>(), "XR 왼손 Grab 해제");
     }
 
     private void OnRightGrabPerformed(InputAction.CallbackContext context)
     {
-        if (context.ReadValue<float>() > 0.5f)
-            TryGrabWithHand(rightHand);
+        HandleGrabValue(rightHand, context.ReadValue<float>(), "XR 오른손 Grab 해제");
+    }
+
+    // 그립 값이 0까지 내려가지 않아도 놓을 수 있도록 잡기·놓기 기준을 따로 둡니다.
+    private void HandleGrabValue(HandBinding hand, float value, string releaseSource)
+    {
+        if (value >= grabPressThreshold)
+            TryGrabWithHand(hand);
+        else if (value <= Mathf.Min(grabReleaseThreshold, grabPressThreshold - 0.05f) && holdingHand == hand)
+            ReleaseLighter(releaseSource);
     }
 
     private void OnLeftGrabCanceled(InputAction.CallbackContext context)
