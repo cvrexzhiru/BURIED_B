@@ -1,5 +1,28 @@
 # 개발 로그
 
+## 2026-12-07 — 5단계: 망치 → 관 파괴 → 탈출 사이클 (퍼즐 없이 처음부터 끝까지)
+
+- 상태: [PC 문법 확인] / [PC 컴파일·런타임 확인 필요] / [VR 검증 필요]
+- 결정(사용자, 추천값): 퍼즐보다 먼저 망치·관 파괴·탈출을 넣는다. 5회 타격에 부서짐, 타격 감도 Normal(위쪽 1.0m/s), 망치는 관 안 오른손 옆, 안내 문구는 한국어(한글 폰트 연결 전에는 영어), PC 테스트 타격 키 F8(처음 R에서 변경), 망치질로 연료를 추가로 쓰지 않음, 엔딩은 빛 → 흰 화면 → 탈출 문구 → 재시작.
+- 망치 에셋: main·로컬·팀원 브랜치(dustjddl301) 어디에도 없어 기본 도형(손잡이 26cm + 머리)으로 임시 망치를 만든다. 팀원 모델이 오면 Hammer의 Handle/Head 겉모양만 바꾸면 된다.
+- 추가:
+  - `HammerStrike`: 쥔 망치 머리가 관 천장 아래 8cm 타격 영역에 들어오는 순간의 위쪽 속도로 판정(쥔 물체는 충돌을 끄므로 충돌 이벤트를 쓰지 않음). Soft/Normal/Firm 프리셋, 0.3초 쿨다운, 영역을 벗어나야 다음 타격, 타격 시 쥔 손 진동. 에디터 전용 F8 키 테스트 타격.
+  - `BreakableCoffin`: 타격 횟수, 맞은 자리에 금(4번째부터 금 사이로 빛), 뚜껑 떨림, 5회째 뚜껑 숨김 + 관 상자 맨 위 면 제거(하늘이 보임) + 판자 조각 + 빛 → 0.8초 뒤 `GameFlowManager.TriggerEscape()`.
+  - `HammerObjective`: 망치 등장(`startAvailable`, 나중에 `Reveal()`)과 안내 문구 시점(`OnPlayingStart` / `OnHammerRevealed` / `OnHammerGrabbed` / `Never`). 지금은 플레이 시작 1.5초 뒤 문구, 처음 칠 때 숨김.
+  - `HintPresenter`(시야 아래쪽 안내 문구, 이후 단서·자물쇠에도 사용), `UiTextSettings`(언어·한글 폰트 한 곳에서 관리), `WorldTextPanel`(시작·안내·엔딩 공용 World Space 문구 판).
+- 수정:
+  - `LighterInteractionController`: 여러 물체에 붙일 수 있게 일반화. 한 손에 하나만 쥠, 같은 입력 한 번에 놓기+다른 물체 잡기 방지, 손이 두 물체에 닿으면 가까운 쪽 우선. `Grabbed` 이벤트, `logDiagnostics`(망치는 끔). 라이터 동작과 필드 이름은 그대로.
+  - `GameFlowManager`: 탈출 엔딩(연료 정지 → 흰 빛 → 밝은 배경에 탈출 문구 → 4초 뒤 다시 시작 안내, 시작 입력으로 재시작). 시작 문구도 한국어/영어 선택. 문구 판 생성은 `WorldTextPanel`로 옮김.
+  - `ScreenFader`: 눈꺼풀과 별개인 전체 화면 색 덮개(`SetFlash`/`FadeFlash`), 세상 숨기기 배경색 지정.
+  - `OxygenManager`: `StopDepletion()`.
+  - `BuriedDevSceneSetup`: 메뉴 `4. 망치·관 파괴·탈출 오브젝트 추가`, 점검 메뉴에 망치·관 파괴·폰트 항목. 망치에도 같은 잡기 컴포넌트가 생기므로 메뉴 1~3은 LighterController가 있는 쪽을 라이터로 찾도록 수정.
+- PC 조작 추가: 망치는 라이터와 같이 좌/우 클릭으로 잡기·놓기, F8 = 테스트 타격(망치를 쥔 상태), F7 = 망치 없이 뚜껑 테스트 타격, F = 쥔 물체 모두 놓기.
+- 확인하지 못한 것: Unity 컴파일·메뉴 실행·Play, 관 상자 위쪽 면 제거가 실제로 하늘을 보여 주는지, Quest 실기기 타격 감도·진동·문구 가독성. 효과음은 에셋이 없어 비어 있음(BreakableCoffin에 AudioSource와 클립을 연결하면 재생).
+- 에디터 작업: `BURIED > 개발 씬 > 4. 망치·관 파괴·탈출 오브젝트 추가` → Scene 뷰에서 망치 위치 확인 → Ctrl+S → `2. 점검`.
+- 다음 할 일: PC Play로 F8(또는 F7) 5회 → 탈출 → 재시작 확인 후 커밋. 한글 폰트(Noto Sans KR) 연결. 이후 6단계 단서.
+- 추가(같은 날): 망치 모델 교체. OpenGameArt "Hammer"(Kutejnikov, CC0, 약 27cm 장도리)를 사용. 쓰는 파일은 FBX와 BaseColor·Normal_OpenGL·AO·Metallic·Glossiness. 텍스처는 1024로 줄이고(약 22MB → 3.5MB, 노멀은 다시 정규화) Metallic(RGB)+Glossiness(A)를 URP용 `T_Hammer_MetallicSmoothness.png`로 합침. 에디터 메뉴 `5. 망치 모델 적용`이 폴더를 `Assets/_Project/Art/Hammer`로 옮기고, 불러오기 설정(축 변환·애니메이션·재질 가져오기 끔·최대 1024)과 `M_Hammer`(URP Lit)를 만든 뒤, Hammer 아래에 모델을 넣어 머리를 Head 위치에 맞추고 Handle/Head 상자 Collider를 모델 크기에 맞춘다(임시 도형은 겉모양만 끔). `HammerObjective`는 처음 꺼져 있던 Renderer·Collider를 다시 켜지 않도록 수정.
+- PC 확인 중 발견·수정(같은 날): 안내 문구가 1.2m 앞에 있어 관 뚜껑(VR)·바닥(PC 시점)에 가려 보이지 않았다. `WorldTextPanel`에 '항상 맨 앞에 그리기'(UI 재질 깊이 검사 끔)를 추가하고 안내 문구를 0.6m·아래 0.14m·글자 26px로 옮김(필드 이름을 바꿔 새 기본값 적용). 메뉴 5번 첫 실행 때 FBX 루트의 x100 배율을 1로 덮어써 모델이 0.3cm가 되던 문제를 고치고(루트 배율 유지 + 크기 이상 시 27cm로 보정), 손잡이 Collider 굵기를 아래쪽 절반에서 재도록 수정. 에디터 전용 테스트 키를 F8(망치를 쥔 상태 타격)·F7(망치 없이 뚜껑 타격)로 둠. 처음 고른 R·T는 XR Device Simulator가 쓰는 키라(T=Toggle Manipulate Left, R=Toggle Mouse Transformation Mode) 시뮬레이터 UI에서 NullReferenceException이 났다. PC Play 확인: 시작 → 눈 뜨기 → 안내 문구 표시 → 첫 타격에 문구 숨김 → 5회째 파괴(빛) → 흰 화면 → ESCAPED → 4초 뒤 다시 시작 안내 → Enter로 시작 화면 복귀까지 정상.
+
 ## 2026-12-07 — 4단계: 게임 흐름 (시작 화면 → 눈 뜨기 → 플레이)
 
 - 상태: [PC 문법 확인] / [PC 컴파일·런타임 확인 필요] / [VR 검증 필요]

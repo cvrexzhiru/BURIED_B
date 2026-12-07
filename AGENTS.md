@@ -6,14 +6,17 @@
 - 대상 기기: Meta Quest 3S (컨트롤러). 개발 중에는 XR Device Simulator 사용(EditorOnly 태그로 빌드에서 제외).
 - Unity 버전: 팀 전원 6000.3.10f1. 다른 버전(예: 6000.4)으로 열지 않는다.
 - 활성 씬(개발·빌드 기준): Assets/Scenes/SampleScene_WorldFramePrototype.unity (2026-12-07부터, 빌드 목록 0번). 기존 Assets/Scenes/SampleScene.unity는 빌드 목록에 비활성으로 남긴 참고용 씬이다. Assets/_Recovery/는 건드리지 않는다.
-- 기존 스크립트 (Assets/Scripts): GameFlowManager(게임 상태: 시작화면→깨어남→플레이→실패/탈출), ScreenFader(카메라 부착 검은 화면·눈꺼풀, 실행 중 생성), EyeOpeningEffect(눈 뜨기 곡선), OxygenManager, EndHandler, LighterController, LighterInteractionController, LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용)
+- 기존 스크립트 (Assets/Scripts): GameFlowManager(게임 상태: 시작화면→깨어남→플레이→실패/탈출, 탈출 엔딩), ScreenFader(카메라 부착 검은 화면·눈꺼풀·전체 화면 색 덮개, 실행 중 생성), EyeOpeningEffect(눈 뜨기 곡선), OxygenManager, EndHandler, LighterController, LighterInteractionController(손으로 쥐는 물체 공용: 라이터·망치, 한 손에 하나), LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용), HammerStrike(망치 타격 판정), BreakableCoffin(관 뚜껑 타격·파괴), HammerObjective(망치 등장·안내 문구 시점), HintPresenter(안내 문구), UiTextSettings(문구 언어·한글 폰트), WorldTextPanel(World Space 문구 판 도우미)
 - 이후 단계(단서·자물쇠·망치·관 파괴)는 GameFlowManager.State와 StateChanged 이벤트를 기준으로 동작하고, 탈출은 GameFlowManager.TriggerEscape()로 알린다.
-- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 1 개발 씬 설정, 2 점검, 3 게임 흐름 오브젝트 추가), BuriedQuestSetup(`BURIED > Quest 빌드 설정` 메뉴: Quest 권장 설정 적용·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
+- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 1 개발 씬 설정, 2 점검, 3 게임 흐름 오브젝트 추가, 4 망치·관 파괴·탈출 오브젝트 추가), BuriedHammerModelSetup(`BURIED > 개발 씬 > 5. 망치 모델 적용`: 다운받은 망치 모델 불러오기 설정·재질·씬 교체), BuriedQuestSetup(`BURIED > Quest 빌드 설정` 메뉴: Quest 권장 설정 적용·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
 - 연료와 산소는 같은 값이며 게이지는 하나다. 소진 시 암전 후 게임 오버. 기존 암전 연결(EndHandler)은 깨뜨리지 않는다.
 - 코드의 "Oxygen"과 기획의 "연료"는 같은 개념이다. 이름 변경은 내가 승인하기 전까지 하지 않는다.
 - 확정된 게임 흐름 (2026-12-07): 시작 → 깨어남(눈 뜨기 연출) → 라이터를 켜서 관 내부에 적힌 도형과 숫자의 관계를 확인 → 얻은 힌트를 조합해 양철통 다이얼 자물쇠 해제 → 떨어진 망치를 쥐고 휘둘러 관을 부숨 → 탈출(끝). 연료(=산소)가 바닥나면 암전으로 실패. 이전 기획의 'P3 덮개 점검'은 이 흐름으로 대체한다.
-- 퍼즐 세부값(자물쇠 자릿수, 도형·숫자 배치, 망치 타격 횟수)은 해당 단계 계획에서 정하고 승인받는다. 단계 순서: 4 게임 흐름 → 5 단서 → 6 자물쇠 → 7 양철통·망치 → 8 관 파괴·탈출 → 9 마무리.
-- 조작 기본값: VR은 그립 한 번=잡기/다시=놓기(토글), 라이터를 든 손의 트리거=점화/소화, 시작은 트리거. PC는 좌/우 클릭=잡기/놓기, F=놓기, Space=점화, 시작은 Enter. 깨어나는 동안 고개·손은 움직이고 라이터만 잠근다. 눈 뜨기 연출은 눈꺼풀+밝기, 약 7초.
+- 퍼즐 세부값(자물쇠 자릿수, 도형·숫자 배치)은 해당 단계 계획에서 정하고 승인받는다. 단계 순서(2026-12-07 변경): 4 게임 흐름 → 5 망치·관 파괴·탈출(퍼즐 없이 먼저) → 6 단서 → 7 자물쇠 → 8 양철통·망치 등장 연결 → 9 마무리.
+- 망치·관 파괴 확정값(2026-12-07): 5회 타격에 파괴, 타격 감도 Normal(위쪽 1.0m/s, Soft/Normal/Firm 프리셋), 망치질로 연료 추가 소모 없음, 엔딩은 빛 → 흰 화면 → 탈출 문구 → 시작 입력으로 재시작. 망치 겉모양은 OpenGameArt의 CC0 망치 모델(`Assets/_Project/Art/Hammer/`, 텍스처 1024로 축소, Metallic+Glossiness를 `T_Hammer_MetallicSmoothness`로 합침)이며, 잡기·타격 판정은 Hammer의 Handle/Head 상자 Collider와 Head 위치를 쓴다(겉모양만 꺼 둠).
+- 퍼즐 연결 방법(8단계): Hammer의 HammerObjective에서 `Start Available`을 끄고, 자물쇠가 풀릴 때 `HammerObjective.Reveal()`을 호출한다. 안내 문구를 망치를 얻었을 때 띄우려면 `Hint Timing`을 `OnHammerGrabbed`(쥐었을 때) 또는 `OnHammerRevealed`(나타날 때)로 바꾼다.
+- 게임 안 문구는 UiTextSettings(GameFlow)에서 언어를 정한다. 한글 TTF(예: Noto Sans KR, OFL)를 연결하면 한국어, 비어 있으면 영어로 표시한다.
+- 조작 기본값: VR은 그립 한 번=잡기/다시=놓기(토글, 라이터·망치 공통, 한 손에 하나), 라이터를 든 손의 트리거=점화/소화, 망치는 위로 휘둘러 뚜껑 타격, 시작·재시작은 트리거. PC는 좌/우 클릭=잡기/놓기, F=쥔 물체 모두 놓기, Space=점화, F8=망치 테스트 타격(망치를 쥔 상태, 에디터 전용), F7=망치 없이 뚜껑 테스트 타격(에디터 전용). 글자 키는 XR Device Simulator가 대부분 쓰므로(T·R 포함) 개발용 키는 기능 키로 둔다, 시작·재시작은 Enter. 깨어나는 동안 고개·손은 움직이고 라이터만 잠근다. 눈 뜨기 연출은 눈꺼풀+밝기, 약 7초.
 
 ## 현재 개발 씬 구성 (2026-12-07, SampleScene_WorldFramePrototype 기준)
 - 손 리그는 프로젝트 소유 Variant `Assets/Prefabs/ReplayBaseLinePhysicalHand_Lighter.prefab`(좌우 분리 메시 GleechiHandMesh_LeftHand/RightHand)을 사용한다. 같은 씬의 `ReplayBaseLinePhysicalHand_BURIED` 인스턴스는 비활성이다.

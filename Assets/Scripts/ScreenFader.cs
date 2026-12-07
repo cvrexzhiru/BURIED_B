@@ -21,6 +21,8 @@ public sealed class ScreenFader : MonoBehaviour
 
     private Canvas canvas;
     private Image dimPanel;
+    private Image flashPanel;
+    private float flashAlpha;
     private RectTransform topLid;
     private RectTransform bottomLid;
     private Camera targetCamera;
@@ -69,8 +71,39 @@ public sealed class ScreenFader : MonoBehaviour
             bottomLid.anchorMax = new Vector2(1f, 1f - edge);
         }
 
+        RefreshCanvasEnabled();
+    }
+
+    /// <summary>
+    /// 눈꺼풀과 별개로 화면 전체를 한 색으로 덮습니다(탈출 시 흰 빛 등). alpha 0이면 덮지 않습니다.
+    /// </summary>
+    public void SetFlash(Color color, float alpha)
+    {
+        flashAlpha = Mathf.Clamp01(alpha);
+        if (flashPanel != null)
+            flashPanel.color = new Color(color.r, color.g, color.b, flashAlpha);
+        RefreshCanvasEnabled();
+    }
+
+    /// <summary>현재 덮개 투명도에서 목표 투명도까지 일정 시간 동안 바꿉니다.</summary>
+    public IEnumerator FadeFlash(Color color, float targetAlpha, float duration)
+    {
+        float start = flashAlpha;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.deltaTime;
+            SetFlash(color, Mathf.Lerp(start, targetAlpha, duration > 0f ? t / duration : 1f));
+            yield return null;
+        }
+
+        SetFlash(color, targetAlpha);
+    }
+
+    private void RefreshCanvasEnabled()
+    {
         if (canvas != null)
-            canvas.enabled = openness < 0.999f;
+            canvas.enabled = openness < 0.999f || flashAlpha > 0.001f;
     }
 
     /// <summary>현재 상태에서 목표 눈 뜬 정도까지 일정 시간 동안 바꿉니다.</summary>
@@ -93,8 +126,26 @@ public sealed class ScreenFader : MonoBehaviour
     /// </summary>
     public void SetWorldHidden(bool hidden)
     {
+        SetWorldHidden(hidden, Color.black);
+    }
+
+    /// <summary>
+    /// true면 카메라가 UI 레이어만 그리고 배경을 지정한 색으로 지웁니다(탈출 화면은 밝은 색). false면 원래대로 되돌립니다.
+    /// </summary>
+    public void SetWorldHidden(bool hidden, Color background)
+    {
         BindCamera();
-        if (targetCamera == null || hidden == worldHidden)
+        if (targetCamera == null)
+            return;
+
+        if (hidden && worldHidden)
+        {
+            // 이미 숨긴 상태면 배경색만 바꿉니다.
+            targetCamera.backgroundColor = background;
+            return;
+        }
+
+        if (hidden == worldHidden)
             return;
 
         if (hidden)
@@ -104,7 +155,7 @@ public sealed class ScreenFader : MonoBehaviour
             savedBackground = targetCamera.backgroundColor;
             targetCamera.cullingMask = 1 << LayerMask.NameToLayer("UI");
             targetCamera.clearFlags = CameraClearFlags.SolidColor;
-            targetCamera.backgroundColor = Color.black;
+            targetCamera.backgroundColor = background;
         }
         else
         {
@@ -147,12 +198,17 @@ public sealed class ScreenFader : MonoBehaviour
         dimPanel = CreateImage(canvasObject.transform, "Dim", null);
         Stretch(dimPanel.rectTransform, 0f, 1f);
 
+        // 눈꺼풀보다 위에 그려지도록 맨 마지막에 한 번 더 만듭니다(아래 SetAsLastSibling).
+        flashPanel = CreateImage(canvasObject.transform, "Flash", null);
+        Stretch(flashPanel.rectTransform, 0f, 1f);
+
         Sprite lidSprite = CreateLidSprite();
         Image top = CreateImage(canvasObject.transform, "TopLid", lidSprite);
         top.rectTransform.localScale = new Vector3(1f, -1f, 1f); // 흐린 가장자리가 아래를 향하도록 뒤집습니다.
         topLid = top.rectTransform;
         Image bottom = CreateImage(canvasObject.transform, "BottomLid", lidSprite);
         bottomLid = bottom.rectTransform;
+        flashPanel.transform.SetAsLastSibling();
 
         BindCamera();
     }

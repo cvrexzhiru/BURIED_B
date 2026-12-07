@@ -1,0 +1,450 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 관 뚜껑이 망치에 맞은 횟수를 세고, 정해진 횟수가 되면 부숩니다.
+/// 맞을 때마다 맞은 자리에 금이 생기고 뚜껑이 살짝 떨리며, 마지막 직전부터는 금 사이로 빛이 샙니다.
+/// 부서지면 뚜껑 조각이 위로 튀고 빛이 쏟아진 뒤 GameFlowManager.TriggerEscape()를 부릅니다.
+/// 지금은 기본 도형으로 표현하며, 팀원의 부서지는 뚜껑 에셋이 오면 lidRenderers와 조각 표현만 바꾸면 됩니다.
+/// </summary>
+public sealed class BreakableCoffin : MonoBehaviour
+{
+    [Header("연결")]
+    [SerializeField] private GameFlowManager gameFlow;
+    [Tooltip("관 안쪽 공간(BoxCollider). 위쪽 방향과 뚜껑 크기를 여기서 읽습니다.")]
+    [SerializeField] private BoxCollider coffinInterior;
+    [Tooltip("관 뚜껑 안쪽 면(현재 CoffinInteriorCover). 금은 이 면 바로 아래에 생깁니다.")]
+    [SerializeField] private Transform lidSurface;
+    [Tooltip("부서질 때 숨길 뚜껑 Renderer들입니다.")]
+    [SerializeField] private Renderer[] lidRenderers = Array.Empty<Renderer>();
+    [Tooltip("부서질 때 끌 뚜껑 Collider들입니다.")]
+    [SerializeField] private Collider[] lidColliders = Array.Empty<Collider>();
+    [Tooltip("관 상자 메시. 부서질 때 맨 위 면을 지워 바깥(하늘)이 보이게 합니다. 메시가 Read/Write 가능해야 합니다.")]
+    [SerializeField] private MeshFilter[] openTopMeshes = Array.Empty<MeshFilter>();
+
+    [Header("타격")]
+    [Tooltip("이 횟수만큼 맞으면 부서집니다.")]
+    [SerializeField, Min(1)] private int hitsToBreak = 5;
+    [Tooltip("이 번째 타격부터 금 사이로 빛이 샙니다.")]
+    [SerializeField, Min(1)] private int lightLeakFromHit = 4;
+
+    [Header("금 표현")]
+    [SerializeField] private Material crackMaterial;
+    [SerializeField] private Material lightLeakMaterial;
+    [SerializeField, Range(2, 8)] private int strandsPerHit = 5;
+    [SerializeField] private Vector2 strandLength = new Vector2(0.05f, 0.15f);
+    [SerializeField, Range(0.001f, 0.02f)] private float strandWidth = 0.005f;
+    [Tooltip("금을 뚜껑 면에서 안쪽으로 띄우는 거리(m)입니다. 너무 작으면 뚜껑과 겹쳐 깜빡입니다.")]
+    [SerializeField, Range(0.001f, 0.02f)] private float surfaceOffset = 0.003f;
+
+    [Header("떨림")]
+    [SerializeField, Range(0f, 0.02f)] private float shakeAmplitude = 0.004f;
+    [SerializeField, Range(0f, 0.5f)] private float shakeDuration = 0.15f;
+
+    [Header("부서짐")]
+    [SerializeField, Range(2, 16)] private int pieceColumns = 2;
+    [SerializeField, Range(2, 16)] private int pieceRows = 4;
+    [SerializeField, Range(0.005f, 0.05f)] private float pieceThickness = 0.02f;
+    [Tooltip("비어 있으면 뚜껑 Renderer의 재질을 씁니다.")]
+    [SerializeField] private Material pieceMaterial;
+    [SerializeField, Range(0f, 10f)] private float pieceSpeed = 3f;
+    [SerializeField, Range(0.5f, 10f)] private float pieceLifetime = 4f;
+    [Tooltip("부서질 때 켜는 빛(관 위쪽). 비어 있으면 빛 연출을 건너뜁니다.")]
+    [SerializeField] private Light breakLight;
+    [SerializeField, Range(0f, 30f)] private float breakLightIntensity = 8f;
+    [SerializeField, Range(0f, 3f)] private float breakLightRampTime = 0.5f;
+    [Tooltip("부서진 뒤 탈출 엔딩(흰 빛)으로 넘어가기까지의 시간(초)입니다.")]
+    [SerializeField, Range(0f, 3f)] private float escapeDelay = 0.8f;
+
+    [Header("소리 (선택)")]
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip hitClip;
+    [SerializeField] private AudioClip breakClip;
+
+    [Header("개발용 (에디터에서만)")]
+    [Tooltip("Play 중 이 키를 누르면 망치 없이 뚜껑을 한 번 친 것으로 셉니다(파괴·탈출 흐름 테스트용). 빌드에서는 동작하지 않습니다. 글자 키는 XR Device Simulator가 쓰므로 기능 키를 씁니다.")]
+    [SerializeField] private Key lidTestKey = Key.F7;
+
+    [Header("이벤트")]
+    public UnityEvent<int> onHit;
+    public UnityEvent onBroken;
+
+    /// <summary>(지금까지 맞은 횟수, 부서지는 횟수)</summary>
+    public event Action<int, int> Hit;
+    public event Action Broken;
+
+    public int HitCount { get; private set; }
+    public int HitsToBreak => hitsToBreak;
+    public bool IsBroken { get; private set; }
+
+    private Transform crackRoot;
+    private Vector3 lidSurfaceRestLocalPosition;
+    private Vector3 crackRootRestPosition;
+    private Coroutine shakeRoutine;
+    private static Mesh cubeMesh;
+    private readonly List<GameObject> spawnedPieces = new List<GameObject>();
+
+    private void Awake()
+    {
+        if (lidSurface != null)
+            lidSurfaceRestLocalPosition = lidSurface.localPosition;
+        if (breakLight != null)
+        {
+            breakLight.intensity = 0f;
+            breakLight.enabled = false;
+        }
+    }
+
+#if UNITY_EDITOR
+    private void Update()
+    {
+        if (Application.isFocused && Keyboard.current != null && Keyboard.current[lidTestKey].wasPressedThisFrame)
+            DebugHitOnce();
+    }
+#endif
+
+    /// <summary>
+    /// 망치가 뚜껑을 쳤을 때 부릅니다. 플레이 중이 아니거나 이미 부서졌으면 false를 돌려줍니다.
+    /// </summary>
+    public bool RegisterHit(Vector3 worldPoint, float speed)
+    {
+        if (IsBroken)
+            return false;
+        if (gameFlow != null && gameFlow.State != GameFlowManager.GameState.Playing)
+            return false;
+
+        HitCount++;
+        Debug.Log($"[관 파괴] 타격 {HitCount}/{hitsToBreak} (속도 {speed:F2} m/s)", this);
+
+        SpawnCrack(worldPoint, HitCount >= lightLeakFromHit);
+        PlayClip(hitClip);
+        if (shakeRoutine != null)
+            StopCoroutine(shakeRoutine);
+        shakeRoutine = StartCoroutine(ShakeRoutine());
+
+        onHit?.Invoke(HitCount);
+        Hit?.Invoke(HitCount, hitsToBreak);
+
+        if (HitCount >= hitsToBreak)
+            Break();
+
+        return true;
+    }
+
+    private void Break()
+    {
+        if (IsBroken)
+            return;
+
+        IsBroken = true;
+        Debug.Log("[관 파괴] 관 뚜껑이 부서졌습니다.", this);
+
+        if (shakeRoutine != null)
+        {
+            StopCoroutine(shakeRoutine);
+            shakeRoutine = null;
+        }
+
+        if (lidSurface != null)
+            lidSurface.localPosition = lidSurfaceRestLocalPosition;
+
+        foreach (Renderer lid in lidRenderers)
+        {
+            if (lid != null)
+                lid.enabled = false;
+        }
+
+        foreach (Collider lid in lidColliders)
+        {
+            if (lid != null)
+                lid.enabled = false;
+        }
+
+        if (crackRoot != null)
+            crackRoot.gameObject.SetActive(false);
+
+        OpenTops();
+        SpawnPieces();
+        PlayClip(breakClip);
+        if (breakLight != null)
+            StartCoroutine(BreakLightRoutine());
+
+        onBroken?.Invoke();
+        Broken?.Invoke();
+        StartCoroutine(EscapeAfterDelay());
+    }
+
+    private IEnumerator EscapeAfterDelay()
+    {
+        if (escapeDelay > 0f)
+            yield return new WaitForSeconds(escapeDelay);
+
+        if (gameFlow != null)
+            gameFlow.TriggerEscape();
+        else
+            Debug.LogWarning("[관 파괴] GameFlowManager가 연결되지 않아 탈출 엔딩으로 넘어가지 않습니다.", this);
+    }
+
+    private IEnumerator BreakLightRoutine()
+    {
+        breakLight.enabled = true;
+        float t = 0f;
+        while (t < breakLightRampTime)
+        {
+            t += Time.deltaTime;
+            breakLight.intensity = Mathf.Lerp(0f, breakLightIntensity, breakLightRampTime > 0f ? t / breakLightRampTime : 1f);
+            yield return null;
+        }
+
+        breakLight.intensity = breakLightIntensity;
+    }
+
+    private IEnumerator ShakeRoutine()
+    {
+        if (shakeAmplitude <= 0f || shakeDuration <= 0f || lidSurface == null)
+            yield break;
+
+        Transform parent = lidSurface.parent;
+        float t = 0f;
+        while (t < shakeDuration)
+        {
+            t += Time.deltaTime;
+            float strength = shakeAmplitude * (1f - t / shakeDuration);
+            Vector3 offsetWorld = UpAxis * (UnityEngine.Random.Range(-1f, 1f) * strength);
+            Vector3 offsetLocal = parent != null ? parent.InverseTransformVector(offsetWorld) : offsetWorld;
+            lidSurface.localPosition = lidSurfaceRestLocalPosition + offsetLocal;
+            if (crackRoot != null)
+                crackRoot.position = crackRootRestPosition + offsetWorld;
+            yield return null;
+        }
+
+        lidSurface.localPosition = lidSurfaceRestLocalPosition;
+        if (crackRoot != null)
+            crackRoot.position = crackRootRestPosition;
+        shakeRoutine = null;
+    }
+
+    private Vector3 UpAxis => coffinInterior != null ? coffinInterior.transform.up : Vector3.up;
+
+    private void SpawnCrack(Vector3 worldPoint, bool withLightLeak)
+    {
+        if (crackMaterial == null)
+            return;
+
+        EnsureCrackRoot();
+        Vector3 up = UpAxis;
+        Vector3 center = ProjectOntoLid(worldPoint);
+
+        // 뚜껑 면 위의 임의 방향을 만듭니다.
+        Vector3 tangent = Vector3.Cross(up, Vector3.right);
+        if (tangent.sqrMagnitude < 0.01f)
+            tangent = Vector3.Cross(up, Vector3.forward);
+        tangent.Normalize();
+
+        float startAngle = UnityEngine.Random.Range(0f, 360f);
+        for (int i = 0; i < strandsPerHit; i++)
+        {
+            float angle = startAngle + i * (360f / strandsPerHit) + UnityEngine.Random.Range(-20f, 20f);
+            Vector3 direction = Quaternion.AngleAxis(angle, up) * tangent;
+            float length = UnityEngine.Random.Range(strandLength.x, strandLength.y);
+            Vector3 strandCenter = center + direction * (length * 0.5f) - up * surfaceOffset;
+            CreateStrand(strandCenter, direction, up, new Vector3(strandWidth, strandWidth * 0.5f, length), crackMaterial);
+
+            if (withLightLeak && lightLeakMaterial != null)
+            {
+                // 빛 줄은 금보다 가늘고 짧게, 보는 쪽(관 안쪽)으로 조금 더 띄웁니다.
+                Vector3 leakCenter = center + direction * (length * 0.4f) - up * (surfaceOffset * 1.8f);
+                CreateStrand(leakCenter, direction, up,
+                    new Vector3(strandWidth * 0.45f, strandWidth * 0.3f, length * 0.75f), lightLeakMaterial);
+            }
+        }
+    }
+
+    private void CreateStrand(Vector3 position, Vector3 direction, Vector3 up, Vector3 scale, Material material)
+    {
+        var strand = new GameObject("CrackStrand", typeof(MeshFilter), typeof(MeshRenderer));
+        strand.transform.SetParent(crackRoot, false);
+        strand.transform.SetPositionAndRotation(position, Quaternion.LookRotation(direction, up));
+        strand.transform.localScale = scale;
+        strand.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
+        var renderer = strand.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    private Vector3 ProjectOntoLid(Vector3 worldPoint)
+    {
+        Vector3 up = UpAxis;
+        Vector3 planePoint = lidSurface != null ? lidSurface.position : worldPoint;
+        Vector3 projected = worldPoint - up * Vector3.Dot(worldPoint - planePoint, up);
+
+        if (coffinInterior == null)
+            return projected;
+
+        // 금이 관 벽 밖으로 나가지 않게 뚜껑 안쪽 범위로 제한합니다.
+        Transform area = coffinInterior.transform;
+        Vector3 local = area.InverseTransformPoint(projected) - coffinInterior.center;
+        Vector3 half = coffinInterior.size * 0.5f;
+        const float margin = 0.05f;
+        local.x = Mathf.Clamp(local.x, -half.x + margin, half.x - margin);
+        local.z = Mathf.Clamp(local.z, -half.z + margin, half.z - margin);
+        return area.TransformPoint(local + coffinInterior.center);
+    }
+
+    private void EnsureCrackRoot()
+    {
+        if (crackRoot != null)
+            return;
+
+        crackRoot = new GameObject("LidCracks").transform;
+        Transform parent = lidSurface != null ? lidSurface.parent : transform;
+        crackRoot.SetParent(parent, false);
+        // 부모에 크기 배율이 있어도 금 크기가 m 단위로 유지되도록 월드 배율을 1로 맞춥니다.
+        Vector3 parentScale = parent != null ? parent.lossyScale : Vector3.one;
+        crackRoot.localScale = new Vector3(
+            parentScale.x != 0f ? 1f / parentScale.x : 1f,
+            parentScale.y != 0f ? 1f / parentScale.y : 1f,
+            parentScale.z != 0f ? 1f / parentScale.z : 1f);
+        crackRootRestPosition = crackRoot.position;
+    }
+
+    private void SpawnPieces()
+    {
+        if (coffinInterior == null)
+            return;
+
+        Material material = pieceMaterial;
+        if (material == null)
+        {
+            foreach (Renderer lid in lidRenderers)
+            {
+                if (lid != null && lid.sharedMaterial != null)
+                {
+                    material = lid.sharedMaterial;
+                    break;
+                }
+            }
+        }
+
+        Transform area = coffinInterior.transform;
+        Vector3 size = Vector3.Scale(coffinInterior.size, area.lossyScale);
+        Vector3 up = area.up;
+        Vector3 lidCenter = lidSurface != null
+            ? lidSurface.position
+            : area.TransformPoint(coffinInterior.center + Vector3.up * coffinInterior.size.y * 0.5f);
+        float cellWidth = size.x / pieceColumns;
+        float cellLength = size.z / pieceRows;
+
+        for (int column = 0; column < pieceColumns; column++)
+        {
+            for (int row = 0; row < pieceRows; row++)
+            {
+                float x = (column + 0.5f) * cellWidth - size.x * 0.5f;
+                float z = (row + 0.5f) * cellLength - size.z * 0.5f;
+                Vector3 position = lidCenter + area.right * x + area.forward * z;
+
+                var piece = new GameObject("LidPiece", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(Rigidbody));
+                piece.transform.SetPositionAndRotation(position, area.rotation);
+                piece.transform.localScale = new Vector3(cellWidth * 0.95f, pieceThickness, cellLength * 0.95f);
+                piece.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
+                var renderer = piece.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                var body = piece.GetComponent<Rigidbody>();
+                body.mass = 0.5f;
+                Vector3 outward = (area.right * x + area.forward * z).normalized;
+                body.linearVelocity = up * (pieceSpeed * UnityEngine.Random.Range(0.8f, 1.2f)) + outward * UnityEngine.Random.Range(0.3f, 0.8f);
+                body.angularVelocity = UnityEngine.Random.insideUnitSphere * 6f;
+
+                spawnedPieces.Add(piece);
+                Destroy(piece, pieceLifetime);
+            }
+        }
+    }
+
+    // 상자 메시의 맨 위 면(가장 높은 정점들로만 이뤄진 삼각형)을 지워 뚫린 하늘이 보이게 합니다.
+    private void OpenTops()
+    {
+        foreach (MeshFilter filter in openTopMeshes)
+        {
+            if (filter == null || filter.sharedMesh == null)
+                continue;
+
+            Mesh source = filter.sharedMesh;
+            if (!source.isReadable)
+            {
+                Debug.LogWarning($"[관 파괴] {filter.name} 메시를 읽을 수 없어 위쪽 면을 열지 못했습니다(Read/Write 필요).", this);
+                continue;
+            }
+
+            Mesh opened = Instantiate(source);
+            opened.name = source.name + "_Opened";
+            Vector3[] vertices = opened.vertices;
+            Vector3 upLocal = filter.transform.InverseTransformDirection(UpAxis).normalized;
+            float top = float.NegativeInfinity;
+            foreach (Vector3 v in vertices)
+                top = Mathf.Max(top, Vector3.Dot(v, upLocal));
+
+            const float epsilon = 0.001f;
+            for (int sub = 0; sub < opened.subMeshCount; sub++)
+            {
+                int[] triangles = opened.GetTriangles(sub);
+                var kept = new List<int>(triangles.Length);
+                for (int i = 0; i + 2 < triangles.Length; i += 3)
+                {
+                    bool allTop =
+                        Vector3.Dot(vertices[triangles[i]], upLocal) >= top - epsilon &&
+                        Vector3.Dot(vertices[triangles[i + 1]], upLocal) >= top - epsilon &&
+                        Vector3.Dot(vertices[triangles[i + 2]], upLocal) >= top - epsilon;
+                    if (allTop)
+                        continue;
+
+                    kept.Add(triangles[i]);
+                    kept.Add(triangles[i + 1]);
+                    kept.Add(triangles[i + 2]);
+                }
+
+                opened.SetTriangles(kept, sub);
+            }
+
+            filter.sharedMesh = opened;
+            var meshCollider = filter.GetComponent<MeshCollider>();
+            if (meshCollider != null && meshCollider.sharedMesh == source)
+                meshCollider.sharedMesh = opened;
+        }
+    }
+
+    private void PlayClip(AudioClip clip)
+    {
+        if (audioSource != null && clip != null)
+            audioSource.PlayOneShot(clip);
+    }
+
+    private static Mesh CubeMesh
+    {
+        get
+        {
+            if (cubeMesh == null)
+                cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+            return cubeMesh;
+        }
+    }
+
+    [ContextMenu("테스트: 뚜껑 한 번 치기 (Play 중)")]
+    private void DebugHitOnce()
+    {
+        if (!Application.isPlaying)
+            return;
+
+        Vector3 point = lidSurface != null ? lidSurface.position : transform.position;
+        point += new Vector3(UnityEngine.Random.Range(-0.15f, 0.15f), 0f, UnityEngine.Random.Range(-0.4f, 0.4f));
+        if (!RegisterHit(point, 0f))
+            Debug.Log("[관 파괴] 지금은 타격을 받지 않습니다(플레이 중이 아니거나 이미 부서짐).", this);
+    }
+}
