@@ -6265,8 +6265,10 @@ MonoBehaviour:
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
-  leftGrabAction: {fileID: 0}
-  rightGrabAction: {fileID: 0}
+  leftGrabAction: {fileID: -2931677997247920050, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+  rightGrabAction: {fileID: -5990751145583920735, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+  grabPressThreshold: 0.5
+  grabReleaseThreshold: 0.2
   lighterBody: {fileID: 631489544}
   lighterColliders:
   - {fileID: 631489545}
@@ -6597,6 +6599,8 @@ MonoBehaviour:
   rightHandRoot: {fileID: 221214848}
   positionScale: 1
   applyRotation: 1
+  overrideVrNearClipPlane: 1
+  vrNearClipPlane: 0.03
 --- !u!1 &781168827
 GameObject:
   m_ObjectHideFlags: 0
@@ -7243,6 +7247,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EndHandler
   fadeCanvas: {fileID: 271986473}
   fadeDuration: 3
+  bindFadeCanvasToCamera: 1
+  planeOffsetFromNearClip: 0.005
+  hideWorldAfterFade: 1
 --- !u!114 &1227754344
 MonoBehaviour:
   m_ObjectHideFlags: 0
