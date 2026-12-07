@@ -3,13 +3,16 @@
 ## 프로젝트 사실
 - VR 1인칭 탈출 생존 퍼즐 공포 게임. 나무 관 안에서 깨어나며, 플레이어는 이동 불가, 시선과 손 상호작용만 가능하다.
 - Unity 6 (URP), XR Interaction Toolkit, VirtualGrasp (Gleechi) SDK, Free Pack - VR Hands
-- 대상 기기: Meta Quest 3S (컨트롤러). 개발 중에는 XR Device Simulator 사용.
+- 대상 기기: Meta Quest 3S (컨트롤러). 개발 중에는 XR Device Simulator 사용(EditorOnly 태그로 빌드에서 제외).
+- Unity 버전: 팀 전원 6000.3.10f1. 다른 버전(예: 6000.4)으로 열지 않는다.
 - 활성 씬(개발·빌드 기준): Assets/Scenes/SampleScene_WorldFramePrototype.unity (2026-12-07부터, 빌드 목록 0번). 기존 Assets/Scenes/SampleScene.unity는 빌드 목록에 비활성으로 남긴 참고용 씬이다. Assets/_Recovery/는 건드리지 않는다.
 - 기존 스크립트 (Assets/Scripts): OxygenManager, EndHandler, LighterController, LighterInteractionController, LighterGripPoseController, ControllerHandPoseBridge, PcSimulatorHandControls, PhysicsHand(미사용)
-- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 개발 씬 설정·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
+- 에디터 도구 (Assets/Editor): BuriedDevSceneSetup(`BURIED > 개발 씬` 메뉴: 개발 씬 설정·점검), BuriedQuestSetup(`BURIED > Quest 빌드 설정` 메뉴: Quest 권장 설정 적용·점검), GleechiHandMeshSplitter, GleechiHandVariantBuilder
 - 연료와 산소는 같은 값이며 게이지는 하나다. 소진 시 암전 후 게임 오버. 기존 암전 연결(EndHandler)은 깨뜨리지 않는다.
 - 코드의 "Oxygen"과 기획의 "연료"는 같은 개념이다. 이름 변경은 내가 승인하기 전까지 하지 않는다.
-- 퍼즐(P1 단서 수집, P2 양철통, P3 덮개 점검, P4 자물쇠)은 확정이나 핵심 시스템 완료 전에는 범위 밖이다.
+- 확정된 게임 흐름 (2026-12-07): 시작 → 깨어남(눈 뜨기 연출) → 라이터를 켜서 관 내부에 적힌 도형과 숫자의 관계를 확인 → 얻은 힌트를 조합해 양철통 다이얼 자물쇠 해제 → 떨어진 망치를 쥐고 휘둘러 관을 부숨 → 탈출(끝). 연료(=산소)가 바닥나면 암전으로 실패. 이전 기획의 'P3 덮개 점검'은 이 흐름으로 대체한다.
+- 퍼즐 세부값(자물쇠 자릿수, 도형·숫자 배치, 망치 타격 횟수)은 해당 단계 계획에서 정하고 승인받는다. 단계 순서: 4 게임 흐름 → 5 단서 → 6 자물쇠 → 7 양철통·망치 → 8 관 파괴·탈출 → 9 마무리.
+- 조작 기본값: VR은 그립 한 번=잡기/다시=놓기(토글), 라이터를 든 손의 트리거=점화/소화, 시작은 트리거. PC는 좌/우 클릭=잡기/놓기, F=놓기, Space=점화, 시작은 Enter. 깨어나는 동안 고개·손은 움직이고 라이터만 잠근다. 눈 뜨기 연출은 눈꺼풀+밝기, 약 7초.
 
 ## 현재 개발 씬 구성 (2026-12-07, SampleScene_WorldFramePrototype 기준)
 - 손 리그는 프로젝트 소유 Variant `Assets/Prefabs/ReplayBaseLinePhysicalHand_Lighter.prefab`(좌우 분리 메시 GleechiHandMesh_LeftHand/RightHand)을 사용한다. 같은 씬의 `ReplayBaseLinePhysicalHand_BURIED` 인스턴스는 비활성이다.
@@ -24,6 +27,13 @@
 - 씬의 해당 인스턴스는 VG 기본 GleechiRig 메시를 사용하고, SkinnedMeshRenderer 재질에는 PolyOne Free VR Hands_M 씬 인스턴스 Override가 있다.
 - 저장된 씬에서는 UniversalController와 컨트롤러 자식 Lighter를 확인하지 못했다. Lighter_FBX는 컨트롤러 자식이 아닌 별도 씬 오브젝트이며 원본 모델은 Assets/devotid/Lighter/Models/Lighter_FBX.FBX에 있다.
 - 향후 XR Origin/컨트롤러 계층을 추가하더라도 XR Controller 루트는 추적과 입력의 기준일 수 있으므로 삭제하지 않는다. SDK 원본 프리팹은 수정하지 않고 프로젝트 소유 Prefab Variant로 변경한다.
+
+## 팀·브랜치 운영
+- 이 저장소의 main이 유일한 개발 기준이다. 게임 코드, 메인 씬(`SampleScene_WorldFramePrototype`), 통합과 PR 병합은 main 담당자(저장소 주인)가 맡는다.
+- 팀원은 에셋 제작과 적용 테스트를 맡는다. 작업 방법은 docs/ASSET_PIPELINE.md를 따른다(main에서 `feature/asset-이름` 브랜치, `Assets/_Project/Art/` 안에서 작업, 테스트 씬은 `Assets/_Project/AssetTest/`).
+- 원격 `dustjddl301` 브랜치는 10/28 기준 에셋 테스트용 샌드박스다. main에 병합하지 않는다. 필요한 에셋만 .meta와 함께 골라 별도 브랜치로 옮긴다.
+- 메인 씬은 main 담당자만 수정한다. 팀원 작업은 프리팹과 에셋 폴더로 한정해 씬 충돌을 막는다.
+- AI 도구(Codex, Claude)는 같은 작업을 동시에 하지 않는다. 둘 다 이 문서를 따른다.
 
 ## 작업 원칙
 1. 추측하지 말고, 확인되지 않은 것은 "확인 필요"라고 말하고 질문한다.
@@ -73,6 +83,7 @@
 - 기존 규칙 "씬/프리팹 YAML 직접 수정 금지"는 그대로 유지한다.
 
 ## 알려진 자동 갱신 파일
+(예외) Quest·XR 설정을 의도적으로 바꾼 경우(예: `BURIED > Quest 빌드 설정` 메뉴 실행, XR Plug-in Management 수동 변경)에는 아래 OpenXRPackageSettings.asset의 변경 내용을 확인한 뒤 해당 작업 커밋에 포함한다. 바꾸지 않았는데 바뀐 경우에만 아래 규칙을 따른다.
 Unity 에디터가 열려 있거나 열릴 때 스스로 다시 쓰는 파일이다. 변경 여부를 점검할 때 "내가 만든 변경"으로 보지 않는다.
 - Assets/XR/Settings/OpenXRPackageSettings.asset
 - ProjectSettings/Packages/com.unity.learn.iet-framework/Settings.json
