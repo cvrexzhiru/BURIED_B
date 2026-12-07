@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 
 public class LighterController : MonoBehaviour
 {
@@ -65,7 +66,30 @@ public class LighterController : MonoBehaviour
 
     private void Toggle(InputAction.CallbackContext context)
     {
+        // VR 컨트롤러 입력은 라이터를 든 손의 버튼일 때만 점화·소화합니다. 키보드(Space)는 그대로 둡니다.
+        if (!IsFromHoldingHand(context.control))
+            return;
+
         SetLit(!isLit);
+    }
+
+    private bool IsFromHoldingHand(InputControl control)
+    {
+        InputDevice device = control?.device;
+        if (device == null || lighterInteraction == null)
+            return true;
+
+        // PC 테스트에서는 Space만 점화에 쓰고, XR Device Simulator의 가상 트리거는 무시합니다.
+        if (device is UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRSimulatedController)
+            return false;
+
+        bool isLeftDevice = device.usages.Contains(UnityEngine.InputSystem.CommonUsages.LeftHand);
+        bool isRightDevice = device.usages.Contains(UnityEngine.InputSystem.CommonUsages.RightHand);
+        if (!isLeftDevice && !isRightDevice)
+            return true;
+
+        return (isLeftDevice && lighterInteraction.IsHeldByLeftHand) ||
+               (isRightDevice && lighterInteraction.IsHeldByRightHand);
     }
 
     public void SetLit(bool lit)

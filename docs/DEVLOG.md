@@ -1,5 +1,22 @@
 # 개발 로그
 
+## 2026-12-07 — Prototype 씬 개발 기준화와 VR 입력·표시 보정
+
+- 상태: [PC 문법 확인] / [PC 컴파일 확인 필요] / [PC 검증 필요] / [VR 검증 필요]
+- 배경: 빌드 목록의 `SampleScene`에는 라이터 스크립트가 없고, `SampleScene_WorldFramePrototype`의 VR 잡기 입력이 비어 있으며 점화는 Space에만 연결돼 있었다. FadeCanvas는 카메라 없는 Screen Space - Camera라 VR에 보이지 않을 가능성이 있고, 손 프리팹 카메라 근거리 클립면 0.3m 때문에 VR에서 관 뚜껑·벽·손이 잘릴 수 있었다.
+- 변경 (코드):
+  - `EndHandler`: UTF-8로 다시 저장. 실행 시 FadeCanvas를 MainCamera에 연결하고 평면을 근거리 클립면 바로 앞에 둔다. 중복 호출 방지, FadeCanvas 누락 경고, 암전 완료 후 월드 숨김(옵션) 추가. 공개 필드 `fadeCanvas`, `fadeDuration`과 `TriggerEnd()` 연결은 유지.
+  - `LighterController`: VR 컨트롤러 점화 입력은 라이터를 든 손일 때만 반응. XR Device Simulator 가상 트리거는 무시하고 PC는 Space 유지.
+  - `LighterInteractionController`: 잡은 손 확인용 `IsHeldByLeftHand`/`IsHeldByRightHand` 추가. VR 그립 잡기·놓기 기준값(0.5/0.2)을 Inspector에 노출해 그립을 완전히 펴지 않아도 놓이게 함.
+  - `ControllerHandPoseBridge`: VR 세션 동안 카메라 근거리 클립면을 0.03m로 낮추고 종료 시 복원(Inspector 노출).
+  - `VG_XRI_Actions.inputactions`: `ToggleLighter`에 `<XRController>{LeftHand}/triggerPressed`, `<XRController>{RightHand}/triggerPressed` 추가.
+  - `Assets/Editor/BuriedDevSceneSetup.cs` 추가: `BURIED > 개발 씬` 메뉴. 빌드 목록을 Prototype 씬 우선으로 바꾸고(SampleScene은 목록 유지·비활성), 라이터 VR 잡기 입력과 좌우 손 숨김 메시를 Unity API로 연결한다. 씬은 저장하지 않는다. 읽기 전용 점검 메뉴 포함.
+- 변경하지 않은 것: 씬·프리팹 YAML, PC 시뮬레이터 손 로직, 연료 수치, VirtualGrasp SDK(`VG_Locomotion.cs.meta` 손상 포함), OpenXR 설정 파일.
+- 확인하지 못한 것: Unity 컴파일(이 환경에서는 문법 검사만 함), PC Play, Quest 3S 동작.
+- 내가 에디터에서 할 일: 컴파일 오류 확인 → `BURIED > 개발 씬 > 1` 실행 → 결과 확인 후 Ctrl+S → `2. 개발 환경 점검`으로 확인 → PC Play 회귀 확인.
+- 보완(같은 날): `개발 환경 점검`에서 FadeCanvas가 ScreenSpaceOverlay로 보고됨을 확인했다. 카메라가 빈 Screen Space - Camera 캔버스를 Unity가 Overlay로 보고하므로, `EndHandler`는 World Space가 아니면 Camera 모드로 바꾼 뒤 MainCamera에 연결하도록 수정했다. 점검 메뉴 판정도 같이 고쳤다. [PC 컴파일 확인 필요]
+- 다음 할 일: Quest 대여 시 VR_CHECKLIST의 2026-12-07 항목 수행. 근거리 클립면 보정이 12/3의 "관 밖 시점" 증상과 관련 있는지 확인한다.
+
 ## 2026-12-03 — Quest 헤드셋과 좌우 컨트롤러 포즈 연결
 
 - 상태: [PC 검증 필요] / [VR 검증 필요]
