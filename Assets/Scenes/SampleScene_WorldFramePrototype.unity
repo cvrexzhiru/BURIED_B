@@ -964,7 +964,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 867421818}
+  m_Mesh: {fileID: 615813760}
 --- !u!33 &430681779
 MeshFilter:
   m_ObjectHideFlags: 10
@@ -1347,6 +1347,7 @@ MonoBehaviour:
   audioSource: {fileID: 0}
   hitClip: {fileID: 0}
   breakClip: {fileID: 0}
+  lidTestKey: 100
   onHit:
     m_PersistentCalls:
       m_Calls: []
@@ -6646,6 +6647,34 @@ MonoBehaviour:
   oxygenManager: {fileID: 1227754344}
   oxygenDrainWhileLit: 0.33333334
   toggleAction: {fileID: -4813529579422048556, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+--- !u!114 &631489549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 631489542}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f83431ad70146d24c81dac467b1637f4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DropSettle
+  grab: {fileID: 631489546}
+  body: {fileID: 631489544}
+  inheritHandMotion: 1
+  maxReleaseSpeed: 2.5
+  maxReleaseSpin: 10
+  releaseWobble: {x: 0.4, y: 1.2}
+  longAxisLocal: {x: 0, y: 1, z: 0}
+  standingAngle: 30
+  restSpeed: 0.06
+  restSpin: 0.6
+  restTime: 0.25
+  tipSpin: 3.5
+  maxTipAttempts: 3
+  watchDuration: 5
+  overrideCenterOfMass: 0
+  centerOfMassLocal: {x: 0, y: 0.08, z: 0}
 --- !u!1 &646201787
 GameObject:
   m_ObjectHideFlags: 0
@@ -6959,6 +6988,8 @@ GameObject:
   - component: {fileID: 659317679}
   - component: {fileID: 659317678}
   - component: {fileID: 659317677}
+  - component: {fileID: 659317683}
+  - component: {fileID: 659317682}
   m_Layer: 0
   m_Name: Hammer
   m_TagString: Untagged
@@ -7015,7 +7046,6 @@ MonoBehaviour:
   speedWindow: 0.12
   hapticAmplitude: 0.8
   hapticDuration: 0.08
-  pcTestHitKey: 32
 --- !u!114 &659317679
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7048,7 +7078,7 @@ MonoBehaviour:
   palmInteractionRadius: 0.025
   fingerInteractionRadius: 0.01
   releaseKey: 20
-  alignLongAxisToCoffinUp: 0
+  alignLongAxisToCoffinUp: 1
   lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
@@ -7109,6 +7139,58 @@ Transform:
   - {fileID: 1233500477}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &659317682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659317676}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f83431ad70146d24c81dac467b1637f4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DropSettle
+  grab: {fileID: 659317679}
+  body: {fileID: 659317680}
+  inheritHandMotion: 1
+  maxReleaseSpeed: 2.5
+  maxReleaseSpin: 10
+  releaseWobble: {x: 0.4, y: 1.2}
+  longAxisLocal: {x: 0, y: 1, z: 0}
+  standingAngle: 30
+  restSpeed: 0.06
+  restSpin: 0.6
+  restTime: 0.25
+  tipSpin: 3.5
+  maxTipAttempts: 3
+  watchDuration: 5
+  overrideCenterOfMass: 1
+  centerOfMassLocal: {x: 0, y: 0.077, z: 0}
+--- !u!114 &659317683
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659317676}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 97222c2413d34624e9a3449324e01ec1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HammerSwingPc
+  grab: {fileID: 659317679}
+  middleMouseSwings: 1
+  swingKey: 101
+  windUpTime: 0.16
+  strikeTime: 0.08
+  holdTime: 0.05
+  recoverTime: 0.22
+  windUpAngle: 55
+  followThroughAngle: 8
+  windUpDrop: 0.04
+  strikeReach: 0.16
+  windUpTowardHead: 1
 --- !u!1 &781168827
 GameObject:
   m_ObjectHideFlags: 0
@@ -7237,184 +7319,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!43 &867421818
-Mesh:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: pb_Mesh52170
-  serializedVersion: 12
-  m_SubMeshes:
-  - serializedVersion: 2
-    firstByte: 0
-    indexCount: 36
-    topology: 0
-    baseVertex: 0
-    firstVertex: 0
-    vertexCount: 24
-    localAABB:
-      m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 0.35, y: 0.24999994, z: 1.0999998}
-  m_Shapes:
-    vertices: []
-    shapes: []
-    channels: []
-    fullWeights: []
-  m_BindPose: []
-  m_BoneNameHashes: 
-  m_RootBoneNameHash: 0
-  m_BonesAABB: []
-  m_VariableBoneCountWeights:
-    m_Data: 
-  m_MeshCompression: 0
-  m_IsReadable: 1
-  m_KeepVertices: 1
-  m_KeepIndices: 1
-  m_IndexFormat: 0
-  m_IndexBuffer: 0200030001000200010000000600070005000600050004000a000b0009000a00090008000e000f000d000e000d000c00120013001100120011001000160017001500160015001400
-  m_VertexData:
-    serializedVersion: 3
-    m_VertexCount: 24
-    m_Channels:
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 12
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 24
-      format: 0
-      dimension: 4
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 40
-      format: 0
-      dimension: 2
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    m_DataSize: 1152
-    _typelessdata: 3333b3befcff7f3ecbcc8cbf00000000000000000000803f000080bf0000000000000000000080bf3333333f0000803f3333b33efcff7f3ecbcc8cbf00000000000000000000803f000080bf0000000000000000000080bf000000000000803f3333b3befcff7fbecbcc8cbf00000000000000000000803f000080bf0000000000000000000080bf3333333f0200003f3333b33efcff7fbecbcc8cbf00000000000000000000803f000080bf0000000000000000000080bf000000000200003f3333b33efcff7f3ecbcc8cbf000080bf00000000000000000000000000000000000080bf000080bfcbcc0c400000803f3333b33efcff7f3ecbcc8c3f000080bf00000000000000000000000000000000000080bf000080bf000000000000803f3333b33efcff7fbecbcc8cbf000080bf00000000000000000000000000000000000080bf000080bfcbcc0c400200003f3333b33efcff7fbecbcc8c3f000080bf00000000000000000000000000000000000080bf000080bf000000000200003f3333b33efcff7f3ecbcc8c3f0000000000000000000080bf0000803f0000000000000000000080bf3333333f0000803f3333b3befcff7f3ecbcc8c3f0000000000000000000080bf0000803f0000000000000000000080bf000000000000803f3333b33efcff7fbecbcc8c3f0000000000000000000080bf0000803f0000000000000000000080bf3333333f0200003f3333b3befcff7fbecbcc8c3f0000000000000000000080bf0000803f0000000000000000000080bf000000000200003f3333b3befcff7f3ecbcc8c3f0000803f000000000000000000000000000000000000803f000080bfcbcc0c400000803f3333b3befcff7f3ecbcc8cbf0000803f000000000000000000000000000000000000803f000080bf000000000000803f3333b3befcff7fbecbcc8c3f0000803f000000000000000000000000000000000000803f000080bfcbcc0c400200003f3333b3befcff7fbecbcc8cbf0000803f000000000000000000000000000000000000803f000080bf000000000200003f3333b3befcff7fbecbcc8cbf000000000000803f000000000000803f0000000000000000000080bf00000000969999bf3333b33efcff7fbecbcc8cbf000000000000803f000000000000803f0000000000000000000080bf3333333f969999bf3333b3befcff7fbecbcc8c3f000000000000803f000000000000803f0000000000000000000080bf000000000000803f3333b33efcff7fbecbcc8c3f000000000000803f000000000000803f0000000000000000000080bf3333333f0000803f3333b3befcff7f3ecbcc8c3f00000000000080bf00000000000080bf0000000000000000000080bf3333333f0000803f3333b33efcff7f3ecbcc8c3f00000000000080bf00000000000080bf0000000000000000000080bf000000000000803f3333b3befcff7f3ecbcc8cbf00000000000080bf00000000000080bf0000000000000000000080bf3333333f969999bf3333b33efcff7f3ecbcc8cbf00000000000080bf00000000000080bf0000000000000000000080bf00000000969999bf
-  m_CompressedMesh:
-    m_Vertices:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UV:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Normals:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Tangents:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Weights:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_NormalSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_TangentSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_FloatColors:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_BoneIndices:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Triangles:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UVInfo: 0
-  m_LocalAABB:
-    m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 0.35, y: 0.24999994, z: 1.0999998}
-  m_MeshUsageFlags: 0
-  m_CookingOptions: 30
-  m_BakedConvexCollisionMesh: 
-  m_BakedTriangleCollisionMesh: 
-  'm_MeshMetrics[0]': 1
-  'm_MeshMetrics[1]': 1
-  m_MeshOptimizationFlags: 1
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path: 
-  m_MeshLodInfo:
-    serializedVersion: 2
-    m_LodSelectionCurve:
-      serializedVersion: 1
-      m_LodSlope: 0
-      m_LodBias: 0
-    m_NumLevels: 1
-    m_SubMeshes:
-    - serializedVersion: 2
-      m_Levels:
-      - serializedVersion: 1
-        m_IndexStart: 0
-        m_IndexCount: 0
 --- !u!1001 &962052259
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7498,6 +7402,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 100000, guid: 437eb59b1a725a44eb0a2ec15d272d5b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 631489548}
+    - targetCorrespondingSourceObject: {fileID: 100000, guid: 437eb59b1a725a44eb0a2ec15d272d5b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 631489549}
   m_SourcePrefab: {fileID: 100100000, guid: 437eb59b1a725a44eb0a2ec15d272d5b, type: 3}
 --- !u!1 &970816002
 GameObject:
@@ -8399,9 +8306,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HintPresenter
   textSettings: {fileID: 1441389989}
   screenFader: {fileID: 1441389986}
-  distance: 1.2
-  verticalOffset: -0.28
-  fontSize: 44
+  viewDistance: 0.6
+  viewVerticalOffset: -0.14
+  textSize: 26
   textColor: {r: 0.92, g: 0.88, b: 0.78, a: 1}
   followSharpness: 3
   fadeTime: 0.4
