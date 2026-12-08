@@ -637,6 +637,77 @@ public static class BuriedDevSceneSetup
         }
     }
 
+    [MenuItem("BURIED/개발 씬/7. 시점 범위·산소 결핍 시야 효과 설정")]
+    private static void SetupViewAndOxygenEffect()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 시점 범위·산소 결핍",
+                "다음 작업을 합니다.\n\n" +
+                "1) PC 시점: 고개를 좌우로 80도까지 돌리고, 위로 115도까지 젖혀(뚜껑을 지나) 관 머리 쪽 일부를 볼 수 있게 합니다. 아래로는 45도.\n" +
+                "2) GameFlow에 OxygenDeprivationEffect를 붙입니다. 남은 산소 35%부터 시야가 흐려지고 어두워지며 색이 빠지고, 3%에서 가장 심해집니다. 탈출하면 돌아옵니다.\n" +
+                "   PC 테스트: F6을 누를 때마다 산소 10% 감소.\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+
+        PcSimulatorHandControls pc = FindInScene<PcSimulatorHandControls>(scene);
+        if (pc != null)
+        {
+            var pcSerialized = new SerializedObject(pc);
+            pcSerialized.FindProperty("minimumYaw").floatValue = -80f;
+            pcSerialized.FindProperty("maximumYaw").floatValue = 80f;
+            pcSerialized.FindProperty("minimumPitch").floatValue = -115f;
+            pcSerialized.FindProperty("maximumPitch").floatValue = 45f;
+            pcSerialized.ApplyModifiedProperties();
+            report.AppendLine("- PC 시점: 좌우 ±80도, 위로 115도(관 머리 쪽 일부), 아래로 45도");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] PcSimulatorHandControls를 찾지 못해 시점 범위를 바꾸지 않았습니다.");
+        }
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        OxygenManager oxygen = FindInScene<OxygenManager>(scene);
+        if (flow == null)
+        {
+            report.AppendLine("- [확인 필요] GameFlowManager가 없습니다. 메뉴 3번을 먼저 실행하세요.");
+        }
+        else
+        {
+            OxygenDeprivationEffect effect = GetOrAdd<OxygenDeprivationEffect>(flow.gameObject, report);
+            var effectSerialized = new SerializedObject(effect);
+            SetReference(effectSerialized, "oxygen", oxygen, "산소 결핍: OxygenManager", report);
+            SetReference(effectSerialized, "gameFlow", flow, "산소 결핍: GameFlowManager", report);
+            effectSerialized.ApplyModifiedProperties();
+
+            if (oxygen != null)
+            {
+                float seconds = oxygen.decayRate > 0f ? oxygen.maxOxygen / oxygen.decayRate : 0f;
+                SerializedProperty start = effectSerialized.FindProperty("startFraction");
+                float startSeconds = seconds * (1f - start.floatValue);
+                report.AppendLine($"- [참고] 산소는 약 {seconds:F0}초 동안 줄어들고, 시작 후 약 {startSeconds:F0}초부터 시야가 흐려집니다.");
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
     private static T FindInScene<T>(Scene scene) where T : Component
     {
         return Object

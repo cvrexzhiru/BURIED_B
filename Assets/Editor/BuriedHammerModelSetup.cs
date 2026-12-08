@@ -130,7 +130,7 @@ public static class BuriedHammerModelSetup
 
         if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·타격·떨어짐",
                 "다음 작업을 합니다.\n\n" +
-                "1) 망치를 쥐면 수평으로 눕혀 머리가 시선 앞쪽에 오고, 때리는 면이 위(관 뚜껑)를 보게 합니다.\n" +
+                "1) 망치를 쥐면 수평으로 눕혀 머리가 눈앞(시점 쪽)에 오고, 때리는 면이 위(관 뚜껑)를 보게 합니다.\n" +
                 "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다. 손이 낮아도 머리가 뚜껑까지 닿도록 팔을 뻗습니다.\n" +
                 "3) 타격 판정을 너그럽게 하고(타격 영역 12cm, 기준 속도 낮춤), 관을 부수는 타격 수를 4회로 줄입니다.\n" +
                 "4) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
@@ -149,14 +149,15 @@ public static class BuriedHammerModelSetup
             return;
         }
 
-        // 1) 수평으로 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 시선 앞쪽으로 눕히고, 때리는 면을 관 위쪽으로 향하게 합니다.
+        // 1) 수평으로 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 눕혀 머리를 시점 쪽에 두고, 때리는 면을 관 위쪽으로 향하게 합니다.
         var grabSerialized = new SerializedObject(hammerGrab);
         grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
         Vector3 faceAxis = DetectHammerFaceAxis(hammer.transform, out string faceReason);
         grabSerialized.FindProperty("faceLocalAxis").vector3Value = faceAxis;
         grabSerialized.FindProperty("holdLevelFaceUp").boolValue = true;
+        grabSerialized.FindProperty("levelHeadTowardViewer").boolValue = true;
         grabSerialized.ApplyModifiedProperties();
-        report.AppendLine("- 망치: 쥐면 수평으로 눕혀 머리가 시선 앞쪽에 옴 (손잡이 축 = 로컬 Y)");
+        report.AppendLine("- 망치: 쥐면 수평으로 눕혀 머리(때리는 면)가 눈앞에 오고 손잡이가 앞으로 뻗음 (손잡이 축 = 로컬 Y)");
         report.AppendLine($"- 망치: 때리는 면이 관 뚜껑(위)을 보게 함 (때리는 면 = 로컬 {(faceAxis.x > 0f ? "+X" : "-X")}, {faceReason})");
 
         // 2) PC 휘두르기

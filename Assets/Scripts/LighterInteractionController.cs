@@ -47,6 +47,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     [SerializeField] private Vector3 faceLocalAxis = Vector3.right;
     [Tooltip("켜면 위 두 정렬 대신, 쥘 때 긴 축(손잡이→머리)을 수평으로 눕혀 시선 앞쪽(관 길이 방향)을 향하게 하고 앞면 축은 관 위쪽(뚜껑)을 보게 합니다. 망치를 수평으로 들고 때리는 면이 뚜껑을 향하게 할 때 씁니다.")]
     [SerializeField] private bool holdLevelFaceUp;
+    [Tooltip("수평으로 쥘 때 머리(때리는 면)를 어느 쪽에 둘지 정합니다. 켜면 머리가 시점 쪽(눈앞)에 오고 손잡이가 앞으로 뻗습니다. 끄면 머리가 시선 앞쪽 멀리 갑니다.")]
+    [SerializeField] private bool levelHeadTowardViewer = true;
 
     [Header("PC 파지 높이 보정")]
     [SerializeField, Min(0f)] private float pcHeldLift = 0.08f;
@@ -920,8 +922,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     }
 
     /// <summary>
-    /// 긴 축(손잡이→머리)을 수평으로 눕혀 시선 앞쪽을 향하게 하고, 앞면 축(때리는 면)은 관 위쪽을 보게 합니다.
-    /// 누운 채 망치를 앞으로 내밀어 쥐고, 손목을 올려 머리로 뚜껑을 치는 자세입니다.
+    /// 긴 축(손잡이→머리)을 수평으로 눕히고, 앞면 축(때리는 면)은 관 위쪽을 보게 합니다.
+    /// 기본은 머리가 시점 쪽(눈앞)에 오고 손잡이가 시선 앞쪽으로 뻗는 자세이며, 손목을 올려 머리로 뚜껑을 칩니다.
     /// </summary>
     private void AlignLevelFaceUp(Collider gripCollider, Vector3 preservedGripCenter)
     {
@@ -936,6 +938,10 @@ public sealed class LighterInteractionController : MonoBehaviour
         if (faceLocal.sqrMagnitude < 0.0001f || forward.sqrMagnitude < 0.0001f)
             return;
 
+        // 머리를 눈앞에 두려면 손잡이→머리 방향이 시점 쪽(시선 반대)을 향해야 합니다.
+        if (levelHeadTowardViewer)
+            forward = -forward;
+
         // 로컬 (긴 축, 앞면 축)을 월드 (앞쪽, 위쪽)으로 보내는 회전입니다.
         Quaternion localFrame = Quaternion.LookRotation(longLocal, faceLocal.normalized);
         Quaternion worldFrame = Quaternion.LookRotation(forward.normalized, up);
@@ -945,14 +951,20 @@ public sealed class LighterInteractionController : MonoBehaviour
     }
 
     /// <summary>
-    /// 시선 방향을 주어진 축에 수직인 면에 투영합니다. 시선이 그 축과 거의 나란하면(누워서 뚜껑을 올려다볼 때) 관의 발 쪽을 씁니다.
+    /// 시선 방향을 주어진 축에 수직인 면에 투영합니다. 시선이 그 축과 거의 나란하거나(누워서 뚜껑을 올려다볼 때)
+    /// 고개를 뒤로 젖혀 관 머리 쪽을 보고 있으면 관의 발 쪽을 씁니다.
     /// </summary>
     private Vector3 ViewForwardOnPlane(Vector3 planeNormal)
     {
         Camera view = Camera.main;
         Vector3 desired = view != null ? Vector3.ProjectOnPlane(view.transform.forward, planeNormal) : Vector3.zero;
-        if (desired.sqrMagnitude < 0.04f && coffinInterior != null)
-            desired = Vector3.ProjectOnPlane(coffinInterior.transform.forward, planeNormal);
+        if (coffinInterior != null)
+        {
+            Vector3 feet = Vector3.ProjectOnPlane(coffinInterior.transform.forward, planeNormal);
+            if (desired.sqrMagnitude < 0.04f || Vector3.Dot(desired, feet) < 0f)
+                desired = feet;
+        }
+
         return desired;
     }
 
