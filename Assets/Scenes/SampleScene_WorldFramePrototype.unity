@@ -1324,7 +1324,7 @@ MonoBehaviour:
   - {fileID: 274640551}
   openTopMeshes:
   - {fileID: 430681779}
-  hitsToBreak: 5
+  hitsToBreak: 4
   crackMaterial: {fileID: 2100000, guid: 3273a06b47e473340b7a18d67d87a4cb, type: 2}
   lightLeakMaterial: {fileID: 2100000, guid: d0f95c253a45c7f44a0da1c74d1c4bde, type: 2}
   crackStrands: 7
@@ -6617,6 +6617,7 @@ MonoBehaviour:
   lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
   alignFaceToView: 0
   faceLocalAxis: {x: 1, y: 0, z: 0}
+  holdLevelFaceUp: 0
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -7051,10 +7052,11 @@ MonoBehaviour:
   coffinInterior: {fileID: 430681784}
   target: {fileID: 430681785}
   preset: 1
-  presetSpeeds: {x: 0.6, y: 1, z: 1.6}
-  hitZoneDepth: 0.08
+  presetSpeeds: {x: 0.5, y: 0.8, z: 1.4}
+  hitZoneDepth: 0.12
   rearmDistance: 0.03
-  cooldown: 0.3
+  rearmDrop: 0.06
+  cooldown: 0.25
   speedWindow: 0.12
   hapticAmplitude: 0.8
   hapticDuration: 0.08
@@ -7094,6 +7096,7 @@ MonoBehaviour:
   lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
   alignFaceToView: 1
   faceLocalAxis: {x: -1, y: 0, z: 0}
+  holdLevelFaceUp: 1
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -7195,17 +7198,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HammerSwingPc
   grab: {fileID: 659317679}
+  strike: {fileID: 659317678}
   middleMouseSwings: 1
   swingKey: 101
   windUpTime: 0.16
   strikeTime: 0.08
   holdTime: 0.05
   recoverTime: 0.22
-  windUpAngle: 55
-  followThroughAngle: 8
+  windUpAngle: 40
+  followThroughAngle: 20
   windUpDrop: 0.04
   strikeReach: 0.16
   swingTowardFace: 1
+  autoReachLid: 1
+  reachOvershoot: 0.04
+  maxReach: 0.45
 --- !u!1 &781168827
 GameObject:
   m_ObjectHideFlags: 0
