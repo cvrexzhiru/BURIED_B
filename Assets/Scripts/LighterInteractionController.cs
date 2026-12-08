@@ -41,6 +41,10 @@ public sealed class LighterInteractionController : MonoBehaviour
     [Header("파지 방향")]
     [SerializeField] private bool alignLongAxisToCoffinUp = true;
     [SerializeField] private Vector3 lighterLongitudinalLocalAxis = Vector3.up;
+    [Tooltip("켜면 쥘 때 긴 축을 중심으로 돌려, 아래 '앞면 축'이 시선 정면(시선이 긴 축과 거의 나란하면 관의 발 쪽)을 보게 합니다. 망치 머리의 때리는 면을 앞으로 향하게 할 때 씁니다.")]
+    [SerializeField] private bool alignFaceToView;
+    [Tooltip("물체의 앞면 방향(로컬). 망치는 때리는 면 쪽 축입니다.")]
+    [SerializeField] private Vector3 faceLocalAxis = Vector3.right;
 
     [Header("PC 파지 높이 보정")]
     [SerializeField, Min(0f)] private float pcHeldLift = 0.08f;
@@ -86,6 +90,7 @@ public sealed class LighterInteractionController : MonoBehaviour
     internal Transform HoldingAnchor => holdingHand != null ? holdingHand.MotionAnchor : null;
     internal BoxCollider CoffinInterior => coffinInterior;
     internal Vector3 LongitudinalLocalAxis => lighterLongitudinalLocalAxis;
+    internal Vector3 FaceLocalAxis => faceLocalAxis;
 
     // 쥔 물체에 덧붙이는 추가 자세(손목 기준 회전 + 이동). PC에서 망치 휘두르기 연출이 씁니다.
     private bool heldPoseOverrideActive;
@@ -804,6 +809,7 @@ public sealed class LighterInteractionController : MonoBehaviour
             : transform.position;
 
         AlignLighterLongAxisToCoffinUp(gripCollider, currentGripCenter);
+        AlignFaceToView(gripCollider, currentGripCenter);
 
         holdingHandLocalPosition = hand.MotionAnchor.InverseTransformPoint(transform.position);
         holdingHandLocalRotation = Quaternion.Inverse(hand.MotionAnchor.rotation) * transform.rotation;
@@ -879,6 +885,30 @@ public sealed class LighterInteractionController : MonoBehaviour
         transform.rotation = axisCorrection * transform.rotation;
 
         // 모델 축을 돌릴 때 손에 닿은 Collider 중심은 월드 위치에 남겨 둡니다.
+        if (gripCollider != null)
+            transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
+    }
+
+    /// <summary>
+    /// 긴 축은 그대로 두고 그 축을 중심으로 돌려, 앞면 축이 시선 정면을 보게 합니다.
+    /// VR처럼 누워서 뚜껑을 올려다보면 시선이 긴 축과 거의 나란하므로 관의 발 쪽(앞)을 기준으로 삼습니다.
+    /// </summary>
+    private void AlignFaceToView(Collider gripCollider, Vector3 preservedGripCenter)
+    {
+        if (!alignFaceToView || faceLocalAxis.sqrMagnitude < 0.0001f || lighterLongitudinalLocalAxis.sqrMagnitude < 0.0001f)
+            return;
+
+        Vector3 longAxis = transform.TransformDirection(lighterLongitudinalLocalAxis.normalized).normalized;
+        Vector3 face = Vector3.ProjectOnPlane(transform.TransformDirection(faceLocalAxis.normalized), longAxis);
+        Camera view = Camera.main;
+        Vector3 desired = view != null ? Vector3.ProjectOnPlane(view.transform.forward, longAxis) : Vector3.zero;
+        if (desired.sqrMagnitude < 0.04f && coffinInterior != null)
+            desired = Vector3.ProjectOnPlane(coffinInterior.transform.forward, longAxis);
+        if (face.sqrMagnitude < 0.0001f || desired.sqrMagnitude < 0.0001f)
+            return;
+
+        float angle = Vector3.SignedAngle(face, desired, longAxis);
+        transform.rotation = Quaternion.AngleAxis(angle, longAxis) * transform.rotation;
         if (gripCollider != null)
             transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
     }

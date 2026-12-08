@@ -30,17 +30,18 @@ public sealed class HammerSwingPc : MonoBehaviour
     [SerializeField, Range(0.05f, 0.8f)] private float recoverTime = 0.22f;
     [Tooltip("뒤로 젖히는 각도(도)")]
     [SerializeField, Range(10f, 90f)] private float windUpAngle = 55f;
-    [Tooltip("친 뒤 반대쪽으로 더 넘어가는 각도(도)")]
-    [SerializeField, Range(0f, 30f)] private float followThroughAngle = 8f;
+    [Tooltip("친 뒤 앞쪽으로 더 넘어가는 각도(도)")]
+    [SerializeField, Range(0f, 30f)] private float followThroughAngle = 12f;
     [Tooltip("젖힐 때 손이 내려가는 거리(m)")]
     [SerializeField, Range(0f, 0.1f)] private float windUpDrop = 0.04f;
     [Tooltip("내리칠 때 팔을 뻗어 손이 올라가는 거리(m). 뚜껑에 막히면 그 자리에서 멈춥니다.")]
     [SerializeField, Range(0f, 0.3f)] private float strikeReach = 0.16f;
-    [Tooltip("켜면 머리 쪽(관의 머리 방향)으로 젖혔다가 칩니다.")]
-    [SerializeField] private bool windUpTowardHead = true;
+    [Tooltip("켜면 망치 머리의 때리는 면 쪽으로 내리칩니다(뒤로 젖혔다가 앞면 방향으로). 끄면 관 오른쪽 축 기준으로 휘두릅니다.")]
+    [SerializeField] private bool swingTowardFace = true;
 
     private bool swinging;
     private float elapsed;
+    private Vector3 swingAxis;
 
     public bool IsSwinging => swinging;
 
@@ -67,6 +68,7 @@ public sealed class HammerSwingPc : MonoBehaviour
         {
             swinging = true;
             elapsed = 0f;
+            swingAxis = ComputeSwingAxis();
         }
 
         if (!swinging)
@@ -82,9 +84,26 @@ public sealed class HammerSwingPc : MonoBehaviour
 
         BoxCollider area = grab.CoffinInterior;
         Transform frame = area != null ? area.transform : transform;
-        float sign = windUpTowardHead ? 1f : -1f;
-        grab.SetHeldPoseOverride(Quaternion.AngleAxis(angle * sign, frame.right), frame.up * lift);
+        grab.SetHeldPoseOverride(Quaternion.AngleAxis(angle, swingAxis), frame.up * lift);
 #endif
+    }
+
+    /// <summary>
+    /// 회전축을 정합니다. 양(+)의 각도로 돌면 망치 머리가 앞면 쪽으로 넘어가도록, 관 위쪽 × 앞면 방향을 씁니다.
+    /// </summary>
+    private Vector3 ComputeSwingAxis()
+    {
+        BoxCollider area = grab.CoffinInterior;
+        Transform frame = area != null ? area.transform : transform;
+        Vector3 up = frame.up;
+        if (swingTowardFace)
+        {
+            Vector3 face = Vector3.ProjectOnPlane(grab.transform.TransformDirection(grab.FaceLocalAxis), up);
+            if (face.sqrMagnitude > 0.01f)
+                return Vector3.Cross(up, face.normalized).normalized;
+        }
+
+        return frame.right;
     }
 
     private bool SwingPressed()

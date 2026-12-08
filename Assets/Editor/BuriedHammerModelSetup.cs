@@ -130,7 +130,7 @@ public static class BuriedHammerModelSetup
 
         if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·떨어짐",
                 "다음 작업을 합니다.\n\n" +
-                "1) 망치를 쥐면 머리가 위(관 뚜껑 쪽)를 향하도록 세워서 쥐게 합니다.\n" +
+                "1) 망치를 쥐면 머리가 위(관 뚜껑 쪽)를 향하도록 세우고, 때리는 면이 시선 정면을 보게 합니다.\n" +
                 "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다.\n" +
                 "3) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
                 "4) 망치의 무게 중심을 머리 쪽으로 옮깁니다.\n\n" +
@@ -152,8 +152,12 @@ public static class BuriedHammerModelSetup
         var grabSerialized = new SerializedObject(hammerGrab);
         grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = true;
         grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
+        Vector3 faceAxis = DetectHammerFaceAxis(hammer.transform, out string faceReason);
+        grabSerialized.FindProperty("alignFaceToView").boolValue = true;
+        grabSerialized.FindProperty("faceLocalAxis").vector3Value = faceAxis;
         grabSerialized.ApplyModifiedProperties();
         report.AppendLine("- 망치: 쥐면 머리가 관 뚜껑 쪽을 향하도록 세움 (손잡이 축 = 로컬 Y)");
+        report.AppendLine($"- 망치: 때리는 면이 시선 정면을 보게 함 (앞면 축 = 로컬 {(faceAxis.x > 0f ? "+X" : "-X")}, {faceReason})");
 
         // 2) PC 휘두르기
         HammerSwingPc swing = hammer.GetComponent<HammerSwingPc>();
@@ -181,6 +185,36 @@ public static class BuriedHammerModelSetup
         Selection.activeGameObject = hammer;
         report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. Ctrl+S로 저장하세요.");
         Finish(report);
+    }
+
+    /// <summary>
+    /// 망치 머리에서 때리는 면 쪽(로컬 ±X)을 찾습니다. 장도리는 갈고리 쪽이 더 길게 뻗으므로, 덜 뻗은 쪽을 때리는 면으로 봅니다.
+    /// </summary>
+    private static Vector3 DetectHammerFaceAxis(Transform hammer, out string reason)
+    {
+        Transform model = hammer.Find(ModelChildName);
+        if (model == null)
+        {
+            reason = "모델이 없어 기본값 사용";
+            return Vector3.right;
+        }
+
+        List<Vector3> points = CollectPoints(hammer, model);
+        if (points.Count == 0)
+        {
+            reason = "정점을 읽지 못해 기본값 사용";
+            return Vector3.right;
+        }
+
+        Bounds bounds = BoundsOf(points);
+        float topCut = bounds.max.y - bounds.size.y * 0.25f;
+        Bounds shaft = BoundsOf(points.Where(p => p.y < bounds.min.y + bounds.size.y * 0.5f));
+        float axisX = shaft.center.x;
+        List<Vector3> head = points.Where(p => p.y >= topCut).ToList();
+        float plus = head.Max(p => p.x) - axisX;
+        float minus = axisX - head.Min(p => p.x);
+        reason = $"머리가 +X로 {plus * 100f:F1}cm, -X로 {minus * 100f:F1}cm 뻗음 → 짧은 쪽이 때리는 면";
+        return plus <= minus ? Vector3.right : Vector3.left;
     }
 
     private static void AddDropSettle(GameObject target, LighterInteractionController grab, Rigidbody body,

@@ -29,21 +29,42 @@ public sealed class BreakableCoffin : MonoBehaviour
     [Header("타격")]
     [Tooltip("이 횟수만큼 맞으면 부서집니다.")]
     [SerializeField, Min(1)] private int hitsToBreak = 5;
-    [Tooltip("이 번째 타격부터 금 사이로 빛이 샙니다.")]
-    [SerializeField, Min(1)] private int lightLeakFromHit = 4;
-
     [Header("금 표현")]
+    [Tooltip("갈라진 틈(어두운 줄) 재질")]
     [SerializeField] private Material crackMaterial;
+    [Tooltip("틈 사이로 새는 빛 재질(Unlit). 어두운 관 안에서 금이 잘 보이게 합니다.")]
     [SerializeField] private Material lightLeakMaterial;
-    [SerializeField, Range(2, 8)] private int strandsPerHit = 5;
-    [SerializeField] private Vector2 strandLength = new Vector2(0.05f, 0.15f);
-    [SerializeField, Range(0.001f, 0.02f)] private float strandWidth = 0.005f;
+    [Tooltip("한 번 칠 때 생기는 큰 금 줄기 수")]
+    [SerializeField, Range(2, 12)] private int crackStrands = 7;
+    [Tooltip("큰 금 줄기 길이(m) 범위. 칠수록 조금씩 길어집니다.")]
+    [SerializeField] private Vector2 crackLength = new Vector2(0.08f, 0.2f);
+    [Tooltip("타격마다 금 길이가 늘어나는 비율")]
+    [SerializeField, Range(0f, 1f)] private float crackGrowthPerHit = 0.25f;
+    [Tooltip("큰 금 줄기 굵기(m)")]
+    [SerializeField, Range(0.002f, 0.03f)] private float crackWidth = 0.012f;
+    [Tooltip("줄기마다 생기는 잔가지 수")]
+    [SerializeField, Range(0, 3)] private int crackBranches = 1;
     [Tooltip("금을 뚜껑 면에서 안쪽으로 띄우는 거리(m)입니다. 너무 작으면 뚜껑과 겹쳐 깜빡입니다.")]
     [SerializeField, Range(0.001f, 0.02f)] private float surfaceOffset = 0.003f;
 
-    [Header("떨림")]
-    [SerializeField, Range(0f, 0.02f)] private float shakeAmplitude = 0.004f;
-    [SerializeField, Range(0f, 0.5f)] private float shakeDuration = 0.15f;
+    [Header("새는 빛")]
+    [Tooltip("이 번째 타격부터 금 사이로 빛이 샙니다(1이면 첫 타격부터).")]
+    [SerializeField, Min(1)] private int glowFromHit = 1;
+    [Tooltip("새는 빛 밝기(0~1): 처음 / 부서지기 직전")]
+    [SerializeField] private Vector2 glowBrightness = new Vector2(0.35f, 1f);
+    [Tooltip("금 근처를 비추는 작은 빛. 칠수록 밝아져 주변 금이 보이게 합니다.")]
+    [SerializeField] private bool crackLight = true;
+    [SerializeField] private Color crackLightColor = new Color(1f, 0.85f, 0.6f);
+    [Tooltip("금 빛 세기: 첫 타격 / 부서지기 직전")]
+    [SerializeField] private Vector2 crackLightIntensity = new Vector2(0.6f, 2.5f);
+    [SerializeField, Range(0.1f, 2f)] private float crackLightRange = 0.7f;
+
+    [Header("파편·떨림")]
+    [Tooltip("칠 때마다 뚜껑에서 떨어지는 작은 나뭇조각 수")]
+    [SerializeField, Range(0, 8)] private int splintersPerHit = 3;
+    [SerializeField, Range(1f, 10f)] private float splinterLifetime = 3f;
+    [SerializeField, Range(0f, 0.03f)] private float lidShake = 0.008f;
+    [SerializeField, Range(0f, 0.5f)] private float lidShakeDuration = 0.18f;
 
     [Header("부서짐")]
     [SerializeField, Range(2, 16)] private int pieceColumns = 2;
@@ -82,6 +103,7 @@ public sealed class BreakableCoffin : MonoBehaviour
     public bool IsBroken { get; private set; }
 
     private Transform crackRoot;
+    private Light crackLightSource;
     private Vector3 lidSurfaceRestLocalPosition;
     private Vector3 crackRootRestPosition;
     private Coroutine shakeRoutine;
@@ -120,7 +142,8 @@ public sealed class BreakableCoffin : MonoBehaviour
         HitCount++;
         Debug.Log($"[관 파괴] 타격 {HitCount}/{hitsToBreak} (속도 {speed:F2} m/s)", this);
 
-        SpawnCrack(worldPoint, HitCount >= lightLeakFromHit);
+        SpawnCrack(worldPoint);
+        SpawnSplinters(worldPoint);
         PlayClip(hitClip);
         if (shakeRoutine != null)
             StopCoroutine(shakeRoutine);
@@ -166,6 +189,8 @@ public sealed class BreakableCoffin : MonoBehaviour
 
         if (crackRoot != null)
             crackRoot.gameObject.SetActive(false);
+        if (crackLightSource != null)
+            crackLightSource.enabled = false;
 
         OpenTops();
         SpawnPieces();
@@ -205,15 +230,15 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     private IEnumerator ShakeRoutine()
     {
-        if (shakeAmplitude <= 0f || shakeDuration <= 0f || lidSurface == null)
+        if (lidShake <= 0f || lidShakeDuration <= 0f || lidSurface == null)
             yield break;
 
         Transform parent = lidSurface.parent;
         float t = 0f;
-        while (t < shakeDuration)
+        while (t < lidShakeDuration)
         {
             t += Time.deltaTime;
-            float strength = shakeAmplitude * (1f - t / shakeDuration);
+            float strength = lidShake * (1f - t / lidShakeDuration);
             Vector3 offsetWorld = UpAxis * (UnityEngine.Random.Range(-1f, 1f) * strength);
             Vector3 offsetLocal = parent != null ? parent.InverseTransformVector(offsetWorld) : offsetWorld;
             lidSurface.localPosition = lidSurfaceRestLocalPosition + offsetLocal;
@@ -230,7 +255,7 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     private Vector3 UpAxis => coffinInterior != null ? coffinInterior.transform.up : Vector3.up;
 
-    private void SpawnCrack(Vector3 worldPoint, bool withLightLeak)
+    private void SpawnCrack(Vector3 worldPoint)
     {
         if (crackMaterial == null)
             return;
@@ -239,32 +264,60 @@ public sealed class BreakableCoffin : MonoBehaviour
         Vector3 up = UpAxis;
         Vector3 center = ProjectOntoLid(worldPoint);
 
-        // 뚜껑 면 위의 임의 방향을 만듭니다.
+        // 뚜껑 면 위의 기준 방향을 만듭니다.
         Vector3 tangent = Vector3.Cross(up, Vector3.right);
         if (tangent.sqrMagnitude < 0.01f)
             tangent = Vector3.Cross(up, Vector3.forward);
         tangent.Normalize();
 
-        float startAngle = UnityEngine.Random.Range(0f, 360f);
-        for (int i = 0; i < strandsPerHit; i++)
-        {
-            float angle = startAngle + i * (360f / strandsPerHit) + UnityEngine.Random.Range(-20f, 20f);
-            Vector3 direction = Quaternion.AngleAxis(angle, up) * tangent;
-            float length = UnityEngine.Random.Range(strandLength.x, strandLength.y);
-            Vector3 strandCenter = center + direction * (length * 0.5f) - up * surfaceOffset;
-            CreateStrand(strandCenter, direction, up, new Vector3(strandWidth, strandWidth * 0.5f, length), crackMaterial);
+        // 칠수록 금이 길어지고, 새는 빛이 밝아집니다.
+        float progress = hitsToBreak > 1 ? Mathf.Clamp01((HitCount - 1f) / (hitsToBreak - 1f)) : 1f;
+        float growth = 1f + crackGrowthPerHit * (HitCount - 1);
+        bool glow = lightLeakMaterial != null && HitCount >= glowFromHit;
+        Color baseGlow = glow && lightLeakMaterial.HasProperty("_BaseColor") ? lightLeakMaterial.GetColor("_BaseColor") : Color.white;
+        Color glowColor = baseGlow * Mathf.Lerp(glowBrightness.x, glowBrightness.y, progress);
+        glowColor.a = 1f;
 
-            if (withLightLeak && lightLeakMaterial != null)
+        float startAngle = UnityEngine.Random.Range(0f, 360f);
+        for (int i = 0; i < crackStrands; i++)
+        {
+            float angle = startAngle + i * (360f / crackStrands) + UnityEngine.Random.Range(-18f, 18f);
+            Vector3 direction = Quaternion.AngleAxis(angle, up) * tangent;
+            float length = UnityEngine.Random.Range(crackLength.x, crackLength.y) * growth;
+            AddCrackLine(center, direction, length, crackWidth, up, glow, glowColor);
+
+            // 줄기 중간에서 비스듬히 갈라지는 잔가지
+            for (int b = 0; b < crackBranches; b++)
             {
-                // 빛 줄은 금보다 가늘고 짧게, 보는 쪽(관 안쪽)으로 조금 더 띄웁니다.
-                Vector3 leakCenter = center + direction * (length * 0.4f) - up * (surfaceOffset * 1.8f);
-                CreateStrand(leakCenter, direction, up,
-                    new Vector3(strandWidth * 0.45f, strandWidth * 0.3f, length * 0.75f), lightLeakMaterial);
+                Vector3 branchStart = center + direction * (length * UnityEngine.Random.Range(0.35f, 0.75f));
+                Vector3 branchDirection = Quaternion.AngleAxis(UnityEngine.Random.Range(25f, 45f) * (UnityEngine.Random.value < 0.5f ? -1f : 1f), up) * direction;
+                AddCrackLine(branchStart, branchDirection, length * UnityEngine.Random.Range(0.35f, 0.6f), crackWidth * 0.6f, up, glow, glowColor);
             }
+        }
+
+        // 맞은 자리 가운데 움푹 들어간 자국
+        CreateStrand(center - up * surfaceOffset, tangent, up,
+            new Vector3(crackWidth * 2.5f, crackWidth * 0.5f, crackWidth * 2.5f), crackMaterial, null);
+
+        UpdateCrackLight(center, progress);
+    }
+
+    /// <summary>어두운 틈 한 줄과, 그 안쪽의 밝은 빛 줄을 만듭니다.</summary>
+    private void AddCrackLine(Vector3 start, Vector3 direction, float length, float width, Vector3 up, bool glow, Color glowColor)
+    {
+        Vector3 middle = start + direction * (length * 0.5f);
+        CreateStrand(middle - up * surfaceOffset, direction, up,
+            new Vector3(width, width * 0.5f, length), crackMaterial, null);
+
+        if (glow)
+        {
+            // 빛 줄은 틈보다 가늘고 짧게, 보는 쪽(관 안쪽)으로 조금 더 띄웁니다.
+            CreateStrand(middle - up * (surfaceOffset * 1.8f), direction, up,
+                new Vector3(width * 0.4f, width * 0.3f, length * 0.85f), lightLeakMaterial, glowColor);
         }
     }
 
-    private void CreateStrand(Vector3 position, Vector3 direction, Vector3 up, Vector3 scale, Material material)
+    private void CreateStrand(Vector3 position, Vector3 direction, Vector3 up, Vector3 scale, Material material, Color? tint)
     {
         var strand = new GameObject("CrackStrand", typeof(MeshFilter), typeof(MeshRenderer));
         strand.transform.SetParent(crackRoot, false);
@@ -275,6 +328,76 @@ public sealed class BreakableCoffin : MonoBehaviour
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
+        if (tint.HasValue)
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", tint.Value);
+            renderer.SetPropertyBlock(block);
+        }
+    }
+
+    /// <summary>가장 최근 금 근처에 작은 빛을 두고, 칠수록 밝게 합니다(그림자 없음, Quest 부담 적음).</summary>
+    private void UpdateCrackLight(Vector3 center, float progress)
+    {
+        if (!crackLight || HitCount < glowFromHit)
+            return;
+
+        if (crackLightSource == null)
+        {
+            var lightObject = new GameObject("CrackLight");
+            lightObject.transform.SetParent(crackRoot, true);
+            crackLightSource = lightObject.AddComponent<Light>();
+            crackLightSource.type = LightType.Point;
+            crackLightSource.shadows = LightShadows.None;
+        }
+
+        crackLightSource.color = crackLightColor;
+        crackLightSource.range = crackLightRange;
+        crackLightSource.intensity = Mathf.Lerp(crackLightIntensity.x, crackLightIntensity.y, progress);
+        crackLightSource.transform.position = center - UpAxis * 0.05f;
+        crackLightSource.enabled = true;
+    }
+
+    /// <summary>맞은 자리에서 작은 나뭇조각이 떨어지게 합니다.</summary>
+    private void SpawnSplinters(Vector3 worldPoint)
+    {
+        if (splintersPerHit <= 0)
+            return;
+
+        Material material = pieceMaterial;
+        if (material == null)
+        {
+            foreach (Renderer lid in lidRenderers)
+            {
+                if (lid != null && lid.sharedMaterial != null)
+                {
+                    material = lid.sharedMaterial;
+                    break;
+                }
+            }
+        }
+
+        Vector3 up = UpAxis;
+        Vector3 center = ProjectOntoLid(worldPoint) - up * (surfaceOffset + 0.01f);
+        for (int i = 0; i < splintersPerHit; i++)
+        {
+            var chip = new GameObject("Splinter", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(Rigidbody));
+            Vector3 offset = Vector3.ProjectOnPlane(UnityEngine.Random.insideUnitSphere, up) * 0.03f;
+            chip.transform.SetPositionAndRotation(center + offset, UnityEngine.Random.rotation);
+            chip.transform.localScale = new Vector3(
+                UnityEngine.Random.Range(0.006f, 0.015f),
+                UnityEngine.Random.Range(0.003f, 0.006f),
+                UnityEngine.Random.Range(0.02f, 0.045f));
+            chip.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
+            var renderer = chip.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var body = chip.GetComponent<Rigidbody>();
+            body.mass = 0.01f;
+            body.linearVelocity = -up * UnityEngine.Random.Range(0.3f, 0.8f) + offset * 8f;
+            body.angularVelocity = UnityEngine.Random.insideUnitSphere * 10f;
+            Destroy(chip, splinterLifetime);
+        }
     }
 
     private Vector3 ProjectOntoLid(Vector3 worldPoint)

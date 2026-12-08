@@ -395,6 +395,8 @@ public static class BuriedDevSceneSetup
             // 머리가 관 뚜껑 쪽을 향하도록 세워서 쥡니다(손잡이 축 = 로컬 Y). 휘두르기·떨어짐은 메뉴 6번.
             grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = true;
             grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
+            grabSerialized.FindProperty("alignFaceToView").boolValue = true;
+            grabSerialized.FindProperty("faceLocalAxis").vector3Value = Vector3.right;
             grabSerialized.FindProperty("logDiagnostics").boolValue = false;
             grabSerialized.FindProperty("leftHand.gripPose").objectReferenceValue = null;
             grabSerialized.FindProperty("rightHand.gripPose").objectReferenceValue = null;
