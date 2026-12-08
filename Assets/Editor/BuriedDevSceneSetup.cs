@@ -708,6 +708,90 @@ public static class BuriedDevSceneSetup
         Finish(report);
     }
 
+    private const string KoreanFontPath = "Assets/_Project/Fonts/NanumGothic-Bold.ttf";
+
+    [MenuItem("BURIED/개발 씬/8. 한국어 문구·한글 폰트 설정")]
+    private static void SetupKoreanText()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        Font font = AssetDatabase.LoadAssetAtPath<Font>(KoreanFontPath);
+        if (font == null)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"한글 폰트를 찾지 못했습니다: {KoreanFontPath}", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 한국어 문구",
+                "다음 작업을 합니다.\n\n" +
+                "1) UiTextSettings에 한글 폰트(나눔고딕 Bold, OFL)를 연결하고 언어를 한국어로 정합니다.\n" +
+                "2) 게임 안 문구를 짧은 한국어로 바꿉니다.\n" +
+                "   시작: 트리거를 당겨 시작 / 안내: 망치로 관 뚜껑을 쳐서 부수세요 / 탈출: 탈출 성공, 트리거를 당겨 다시 시작\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+        UiTextSettings text = FindInScene<UiTextSettings>(scene);
+        if (text == null)
+        {
+            report.AppendLine("- [실패] UiTextSettings가 없습니다. 메뉴 4번을 먼저 실행하세요.");
+            Finish(report);
+            return;
+        }
+
+        var textSerialized = new SerializedObject(text);
+        textSerialized.FindProperty("koreanFont").objectReferenceValue = font;
+        textSerialized.FindProperty("language").enumValueIndex = (int)TextLanguage.Korean;
+        textSerialized.ApplyModifiedProperties();
+        report.AppendLine($"- 한글 폰트 연결: {KoreanFontPath}, 언어: 한국어");
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        if (flow != null)
+        {
+            var flowSerialized = new SerializedObject(flow);
+            flowSerialized.FindProperty("promptTextKorean").stringValue = "트리거를 당겨 시작\n(PC: Enter)";
+            flowSerialized.FindProperty("promptText").stringValue = "Pull the trigger to start\n(PC: Enter)";
+            flowSerialized.FindProperty("escapeTitleKorean").stringValue = "탈출 성공";
+            flowSerialized.FindProperty("escapePromptKorean").stringValue = "트리거를 당겨 다시 시작\n(PC: Enter)";
+            flowSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 시작·탈출 문구를 짧은 한국어로 바꿈");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] GameFlowManager가 없어 시작·탈출 문구를 바꾸지 못했습니다.");
+        }
+
+        HammerObjective objective = FindInScene<HammerObjective>(scene);
+        if (objective != null)
+        {
+            var objectiveSerialized = new SerializedObject(objective);
+            objectiveSerialized.FindProperty("hintKorean").stringValue = "망치로 관 뚜껑을 쳐서 부수세요";
+            objectiveSerialized.FindProperty("hintEnglish").stringValue = "Smash the lid with the hammer";
+            objectiveSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 안내 문구: 망치로 관 뚜껑을 쳐서 부수세요");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] HammerObjective가 없어 안내 문구를 바꾸지 못했습니다.");
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
     private static T FindInScene<T>(Scene scene) where T : Component
     {
         return Object

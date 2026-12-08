@@ -38,8 +38,8 @@ public sealed class HammerObjective : MonoBehaviour
     [SerializeField, Min(0f)] private float hintDelay = 1.5f;
     [Tooltip("문구를 보여 주는 시간(초). 0이면 처음 칠 때까지 계속 보입니다.")]
     [SerializeField, Min(0f)] private float hintDuration = 0f;
-    [SerializeField, TextArea] private string hintKorean = "망치를 쥐고 위로 휘둘러\n관 뚜껑을 내리치세요";
-    [SerializeField, TextArea] private string hintEnglish = "Grab the hammer and swing it up\nto strike the coffin lid";
+    [SerializeField, TextArea] private string hintKorean = "망치로 관 뚜껑을 쳐서 부수세요";
+    [SerializeField, TextArea] private string hintEnglish = "Smash the lid with the hammer";
 
     private bool available;
     private bool hintShown;
