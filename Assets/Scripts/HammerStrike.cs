@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 손에 쥔 망치로 관 뚜껑을 쳤는지 판정합니다.
@@ -46,10 +45,6 @@ public sealed class HammerStrike : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float hapticAmplitude = 0.8f;
     [SerializeField, Range(0f, 0.5f)] private float hapticDuration = 0.08f;
 
-    [Header("개발용 (에디터에서만)")]
-    [Tooltip("망치를 쥔 상태에서 이 키를 누르면 한 번 친 것으로 셉니다(PC 테스트용). 글자 키는 XR Device Simulator가 쓰므로 기능 키를 씁니다.")]
-    [SerializeField] private Key testHitKey = Key.F8;
-
     /// <summary>타격이 인정될 때마다 (지금까지 맞은 횟수) 를 알립니다.</summary>
     public event Action<int> StrikeLanded;
 
@@ -81,19 +76,6 @@ public sealed class HammerStrike : MonoBehaviour
     {
         if (grab == null)
             grab = GetComponent<LighterInteractionController>();
-    }
-
-    private void Update()
-    {
-#if UNITY_EDITOR
-        if (Application.isFocused && Keyboard.current != null && Keyboard.current[testHitKey].wasPressedThisFrame)
-        {
-            if (grab != null && grab.IsHeld)
-                TryLandStrike(RequiredSpeed, "PC 테스트 키");
-            else
-                Debug.Log($"[망치] {testHitKey} 키 테스트 타격: 먼저 망치를 손에 쥐세요.", this);
-        }
-#endif
     }
 
     private void LateUpdate()

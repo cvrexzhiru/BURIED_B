@@ -82,6 +82,32 @@ public sealed class LighterInteractionController : MonoBehaviour
     internal bool IsHeld => holdingHand != null;
     internal bool IsHeldByLeftHand => holdingHand != null && holdingHand == leftHand;
     internal bool IsHeldByRightHand => holdingHand != null && holdingHand == rightHand;
+    /// <summary>지금 쥐고 있는 손목(없으면 null).</summary>
+    internal Transform HoldingAnchor => holdingHand != null ? holdingHand.MotionAnchor : null;
+    internal BoxCollider CoffinInterior => coffinInterior;
+    internal Vector3 LongitudinalLocalAxis => lighterLongitudinalLocalAxis;
+
+    // 쥔 물체에 덧붙이는 추가 자세(손목 기준 회전 + 이동). PC에서 망치 휘두르기 연출이 씁니다.
+    private bool heldPoseOverrideActive;
+    private Quaternion heldPoseOverrideRotation = Quaternion.identity;
+    private Vector3 heldPoseOverrideOffset;
+
+    /// <summary>
+    /// 쥔 자세 위에 손목을 축으로 한 회전과 이동을 덧붙입니다(월드 기준). 관 밖으로 나가지 않게 경계 보정도 함께 합니다.
+    /// </summary>
+    internal void SetHeldPoseOverride(Quaternion worldRotation, Vector3 worldOffset)
+    {
+        heldPoseOverrideActive = true;
+        heldPoseOverrideRotation = worldRotation;
+        heldPoseOverrideOffset = worldOffset;
+    }
+
+    internal void ClearHeldPoseOverride()
+    {
+        heldPoseOverrideActive = false;
+        heldPoseOverrideRotation = Quaternion.identity;
+        heldPoseOverrideOffset = Vector3.zero;
+    }
     /// <summary>true면 새로 잡을 수 없습니다(시작 화면·눈 뜨기 연출 중). 이미 들고 있으면 놓기는 됩니다.</summary>
     internal bool GrabLocked { get; set; }
     internal event Action Released;
@@ -236,8 +262,13 @@ public sealed class LighterInteractionController : MonoBehaviour
         {
             ApplyHeldLighterPose();
 
-            if (coffinInterior != null && !heldObjectBoundaryManagedByPc)
+            // PC에서는 보통 손 이동 쪽이 경계를 맡지만, 휘두르기 같은 추가 자세는 여기서 직접 막습니다.
+            if (coffinInterior != null && (!heldObjectBoundaryManagedByPc || heldPoseOverrideActive))
+            {
+                if (heldPoseOverrideActive)
+                    Physics.SyncTransforms();
                 KeepLighterInsideCoffin();
+            }
 
             SyncHeldRigidbodyToTransform();
 
@@ -360,6 +391,14 @@ public sealed class LighterInteractionController : MonoBehaviour
         heldLiftWorld = CalculatePcHeldLift(anchor);
         if (heldLiftWorld.sqrMagnitude > 0f)
             transform.position = targetPosition + heldLiftWorld;
+
+        if (heldPoseOverrideActive)
+        {
+            Vector3 pivot = anchor.position;
+            transform.SetPositionAndRotation(
+                pivot + heldPoseOverrideRotation * (transform.position - pivot) + heldPoseOverrideOffset,
+                heldPoseOverrideRotation * transform.rotation);
+        }
 
         SyncHeldRigidbodyToTransform();
         if (heldObjectBoundaryManagedByPc)
@@ -851,6 +890,7 @@ public sealed class LighterInteractionController : MonoBehaviour
 
         releaseDiagnosticSource = releaseSource;
         HandBinding releasedHand = holdingHand;
+        ClearHeldPoseOverride();
         if (releasedHand.MotionAnchor != null)
         {
             if (HandOwners.TryGetValue(releasedHand.MotionAnchor, out LighterInteractionController owner) && owner == this)

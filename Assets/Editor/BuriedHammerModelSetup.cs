@@ -98,6 +98,121 @@ public static class BuriedHammerModelSetup
         Finish(report);
     }
 
+    [MenuItem("BURIED/개발 씬/6. 망치 쥐는 자세·휘두르기·떨어짐 설정")]
+    private static void ApplyHandlingFeel()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        HammerStrike strike = Object
+            .FindObjectsByType<HammerStrike>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .FirstOrDefault(c => c.gameObject.scene == scene);
+        LighterInteractionController lighter = Object
+            .FindObjectsByType<LighterController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(c => c.gameObject.scene == scene)
+            .Select(c => c.GetComponent<LighterInteractionController>())
+            .FirstOrDefault(c => c != null);
+        if (strike == null || lighter == null)
+        {
+            EditorUtility.DisplayDialog("BURIED", "망치(HammerStrike) 또는 라이터를 찾지 못했습니다.\n먼저 메뉴 4번을 실행하세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·떨어짐",
+                "다음 작업을 합니다.\n\n" +
+                "1) 망치를 쥐면 머리가 위(관 뚜껑 쪽)를 향하도록 세워서 쥐게 합니다.\n" +
+                "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다.\n" +
+                "3) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
+                "4) 망치의 무게 중심을 머리 쪽으로 옮깁니다.\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+        GameObject hammer = strike.gameObject;
+        LighterInteractionController hammerGrab = hammer.GetComponent<LighterInteractionController>();
+        if (hammerGrab == null)
+        {
+            report.AppendLine("- [실패] 망치에 잡기 컴포넌트가 없습니다. 메뉴 4번을 다시 실행하세요.");
+            Finish(report);
+            return;
+        }
+
+        // 1) 세워서 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 관 위쪽에 맞춥니다.
+        var grabSerialized = new SerializedObject(hammerGrab);
+        grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = true;
+        grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
+        grabSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 망치: 쥐면 머리가 관 뚜껑 쪽을 향하도록 세움 (손잡이 축 = 로컬 Y)");
+
+        // 2) PC 휘두르기
+        HammerSwingPc swing = hammer.GetComponent<HammerSwingPc>();
+        if (swing == null)
+        {
+            swing = Undo.AddComponent<HammerSwingPc>(hammer);
+            report.AppendLine("- 망치: HammerSwingPc 추가 (마우스 휠 클릭 / F8)");
+        }
+
+        var swingSerialized = new SerializedObject(swing);
+        swingSerialized.FindProperty("grab").objectReferenceValue = hammerGrab;
+        swingSerialized.ApplyModifiedProperties();
+
+        // 3) 4) 떨어짐·눕기, 무게 중심
+        Transform head = hammer.transform.Find("Head");
+        Vector3 centerOfMass = head != null ? head.localPosition * 0.55f : new Vector3(0f, 0.08f, 0f);
+        AddDropSettle(hammer, hammerGrab, hammer.GetComponent<Rigidbody>(), Vector3.up, true, centerOfMass, "망치", report);
+
+        var lighterSerialized = new SerializedObject(lighter);
+        var lighterBody = lighterSerialized.FindProperty("lighterBody").objectReferenceValue as Rigidbody;
+        Vector3 lighterAxis = lighterSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value;
+        AddDropSettle(lighter.gameObject, lighter, lighterBody, lighterAxis, false, Vector3.zero, "라이터", report);
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = hammer;
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
+    private static void AddDropSettle(GameObject target, LighterInteractionController grab, Rigidbody body,
+        Vector3 longAxis, bool overrideCenterOfMass, Vector3 centerOfMass, string label, StringBuilder report)
+    {
+        DropSettle settle = target.GetComponent<DropSettle>();
+        if (settle == null)
+        {
+            settle = Undo.AddComponent<DropSettle>(target);
+            report.AppendLine($"- {label}: DropSettle 추가 (놓으면 손 움직임을 이어받아 떨어지고, 서 있으면 넘어져 눕기)");
+        }
+        else
+        {
+            report.AppendLine($"- {label}: 기존 DropSettle 사용");
+        }
+
+        var serialized = new SerializedObject(settle);
+        serialized.FindProperty("grab").objectReferenceValue = grab;
+        serialized.FindProperty("body").objectReferenceValue = body;
+        serialized.FindProperty("longAxisLocal").vector3Value = longAxis.sqrMagnitude > 0.0001f ? longAxis : Vector3.up;
+        serialized.FindProperty("overrideCenterOfMass").boolValue = overrideCenterOfMass;
+        if (overrideCenterOfMass)
+        {
+            serialized.FindProperty("centerOfMassLocal").vector3Value = centerOfMass;
+            report.AppendLine($"- {label}: 무게 중심을 머리 쪽으로 이동 (로컬 {centerOfMass * 100f:F1}cm)");
+        }
+
+        serialized.ApplyModifiedProperties();
+        if (body == null)
+            report.AppendLine($"- [확인 필요] {label}: Rigidbody를 찾지 못했습니다.");
+    }
+
     private static string PrepareFolder(StringBuilder report)
     {
         if (AssetDatabase.IsValidFolder(TargetFolder))
