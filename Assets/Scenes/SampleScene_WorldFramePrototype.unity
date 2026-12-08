@@ -6618,6 +6618,7 @@ MonoBehaviour:
   alignFaceToView: 0
   faceLocalAxis: {x: 1, y: 0, z: 0}
   holdLevelFaceUp: 0
+  levelHeadTowardViewer: 1
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -6966,10 +6967,10 @@ MonoBehaviour:
   mouseSensitivity: 0.08
   headRotationSmoothTime: 0.08
   pcNearClipPlane: 0.05
-  minimumYaw: -45
-  maximumYaw: 45
-  minimumPitch: -35
-  maximumPitch: 35
+  minimumYaw: -80
+  maximumYaw: 80
+  minimumPitch: -115
+  maximumPitch: 45
 --- !u!114 &659014444
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7097,6 +7098,7 @@ MonoBehaviour:
   alignFaceToView: 1
   faceLocalAxis: {x: -1, y: 0, z: 0}
   holdLevelFaceUp: 1
+  levelHeadTowardViewer: 1
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -8144,6 +8146,7 @@ GameObject:
   - component: {fileID: 1441389984}
   - component: {fileID: 1441389989}
   - component: {fileID: 1441389988}
+  - component: {fileID: 1441389990}
   m_Layer: 0
   m_Name: GameFlow
   m_TagString: Untagged
@@ -8348,6 +8351,37 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UiTextSettings
   koreanFont: {fileID: 0}
   language: 0
+--- !u!114 &1441389990
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1441389983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3f91449ead742744957dabd62f7a337, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OxygenDeprivationEffect
+  oxygen: {fileID: 1227754344}
+  gameFlow: {fileID: 1441389984}
+  targetCamera: {fileID: 0}
+  startFraction: 0.35
+  fullFraction: 0.03
+  responseTime: 1.5
+  recoverTime: 1.2
+  useBlur: 1
+  blurStart: {x: 3, y: 0.05}
+  blurRange: {x: 2.5, y: 0.35}
+  maxBlurRadius: 1.5
+  maxVignette: 0.55
+  minSaturation: -70
+  minExposure: -1.2
+  pulseAmount: 0.35
+  pulsePeriod: {x: 4.5, y: 2.2}
+  drainKey: 99
+  drainPercent: 10
+  logChanges: 1
 --- !u!1 &1538957952
 GameObject:
   m_ObjectHideFlags: 0
