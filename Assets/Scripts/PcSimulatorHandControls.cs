@@ -57,6 +57,9 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField] private float maximumPitch = 45f;
 
     internal Camera TrackingCamera => viewCamera;
+    internal BoxCollider PlayArea => playArea;
+    internal Transform LeftHandPoseAnchor => leftHandPoseAnchor;
+    internal Transform RightHandPoseAnchor => rightHandPoseAnchor;
 
 #if UNITY_EDITOR
     private static readonly List<XRDisplaySubsystem> xrDisplays = new();
