@@ -5,7 +5,7 @@ using UnityEngine;
 /// 손에 쥔 망치로 관 뚜껑을 쳤는지 판정합니다.
 /// 쥔 물체는 물리 충돌을 끄고 손을 따라가므로 충돌 이벤트 대신,
 /// 망치 머리가 뚜껑 바로 아래의 얇은 '타격 영역'에 들어오는 순간의 위쪽 속도로 판정합니다.
-/// 한 번 친 뒤에는 머리가 영역을 벗어나야 다음 타격을 셉니다(연타 중복 방지).
+/// 한 번 친 뒤에는 머리가 친 높이에서 조금 내려오거나 영역을 벗어나야 다음 타격을 셉니다(연타 중복 방지).
 /// </summary>
 [DefaultExecutionOrder(34100)] // 손 포즈와 관 경계 보정(LighterInteractionController, 34000)이 끝난 뒤 판정합니다.
 public sealed class HammerStrike : MonoBehaviour
@@ -31,13 +31,15 @@ public sealed class HammerStrike : MonoBehaviour
     [Header("판정")]
     [SerializeField] private StrikePreset preset = StrikePreset.Normal;
     [Tooltip("각 단계의 최소 위쪽 속도(m/s): Soft / Normal / Firm")]
-    [SerializeField] private Vector3 presetSpeeds = new Vector3(0.6f, 1.0f, 1.6f);
-    [Tooltip("관 천장에서 아래로 이 깊이(m)까지를 타격 영역으로 봅니다.")]
-    [SerializeField, Range(0.02f, 0.2f)] private float hitZoneDepth = 0.08f;
-    [Tooltip("타격 후 머리가 영역 아래로 이만큼(m) 더 내려가야 다음 타격을 받습니다.")]
+    [SerializeField] private Vector3 presetSpeeds = new Vector3(0.5f, 0.8f, 1.4f);
+    [Tooltip("관 천장에서 아래로 이 깊이(m)까지를 타격 영역으로 봅니다. 깊을수록 뚜껑에 덜 붙여도 인정됩니다.")]
+    [SerializeField, Range(0.02f, 0.2f)] private float hitZoneDepth = 0.12f;
+    [Tooltip("타격 후 머리가 영역 아래로 이만큼(m) 더 내려가면 다음 타격을 받습니다.")]
     [SerializeField, Range(0f, 0.1f)] private float rearmDistance = 0.03f;
+    [Tooltip("타격 후 머리가 친 높이에서 이만큼(m) 내려오기만 해도 다음 타격을 받습니다. 뚜껑 가까이에서 짧게 연달아 칠 때 씁니다.")]
+    [SerializeField, Range(0.01f, 0.2f)] private float rearmDrop = 0.06f;
     [Tooltip("두 타격 사이의 최소 시간(초)입니다.")]
-    [SerializeField, Range(0f, 1f)] private float cooldown = 0.3f;
+    [SerializeField, Range(0f, 1f)] private float cooldown = 0.25f;
     [Tooltip("최근 이 시간(초) 동안의 가장 빠른 위쪽 속도로 판정합니다. 머리가 천장에 막혀 멈춰도 직전 속도를 씁니다.")]
     [SerializeField, Range(0.02f, 0.5f)] private float speedWindow = 0.12f;
 
@@ -58,6 +60,10 @@ public sealed class HammerStrike : MonoBehaviour
     private bool hasPrevious;
     private float previousHeight;
     private float lastHitTime = float.NegativeInfinity;
+    private float lastHitHeight;
+
+    /// <summary>망치 머리 중심(판정 기준점)입니다.</summary>
+    public Transform HeadPoint => headPoint;
 
     public float RequiredSpeed
     {
@@ -107,19 +113,19 @@ public sealed class HammerStrike : MonoBehaviour
         if (inZone && armed)
         {
             float peak = PeakUpwardSpeed();
-            if (peak >= RequiredSpeed)
-                TryLandStrike(peak, "휘두름");
+            if (peak >= RequiredSpeed && TryLandStrike(peak, "휘두름"))
+                lastHitHeight = height;
         }
-        else if (!armed && height < ceiling - hitZoneDepth - rearmDistance)
+        else if (!armed && (height < ceiling - hitZoneDepth - rearmDistance || height < lastHitHeight - rearmDrop))
         {
             armed = true;
         }
     }
 
-    private void TryLandStrike(float speed, string source)
+    private bool TryLandStrike(float speed, string source)
     {
         if (Time.time - lastHitTime < cooldown)
-            return;
+            return false;
 
         Vector3 point = headPoint != null ? headPoint.position : transform.position;
         bool accepted = target != null && target.RegisterHit(point, speed);
@@ -127,7 +133,7 @@ public sealed class HammerStrike : MonoBehaviour
         {
             if (target == null)
                 Debug.LogWarning("[망치] BreakableCoffin이 연결되지 않았습니다.", this);
-            return;
+            return false;
         }
 
         lastHitTime = Time.time;
@@ -136,6 +142,7 @@ public sealed class HammerStrike : MonoBehaviour
         SendHaptics();
         Debug.Log($"[망치] 타격 인정 ({source}, {speed:F2} m/s, 기준 {RequiredSpeed:F2})", this);
         StrikeLanded?.Invoke(target.HitCount);
+        return true;
     }
 
     private void AddSample(float time, float speed)

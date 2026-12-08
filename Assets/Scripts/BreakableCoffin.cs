@@ -28,7 +28,7 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     [Header("타격")]
     [Tooltip("이 횟수만큼 맞으면 부서집니다.")]
-    [SerializeField, Min(1)] private int hitsToBreak = 5;
+    [SerializeField, Min(1)] private int hitsToBreak = 4;
     [Header("금 표현")]
     [Tooltip("갈라진 틈(어두운 줄) 재질")]
     [SerializeField] private Material crackMaterial;

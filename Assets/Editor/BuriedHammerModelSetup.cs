@@ -98,7 +98,7 @@ public static class BuriedHammerModelSetup
         Finish(report);
     }
 
-    [MenuItem("BURIED/개발 씬/6. 망치 쥐는 자세·휘두르기·떨어짐 설정")]
+    [MenuItem("BURIED/개발 씬/6. 망치 쥐는 자세·휘두르기·타격·떨어짐 설정")]
     private static void ApplyHandlingFeel()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -128,12 +128,13 @@ public static class BuriedHammerModelSetup
             return;
         }
 
-        if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·떨어짐",
+        if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·타격·떨어짐",
                 "다음 작업을 합니다.\n\n" +
-                "1) 망치를 쥐면 머리가 위(관 뚜껑 쪽)를 향하도록 세우고, 때리는 면이 시선 정면을 보게 합니다.\n" +
-                "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다.\n" +
-                "3) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
-                "4) 망치의 무게 중심을 머리 쪽으로 옮깁니다.\n\n" +
+                "1) 망치를 쥐면 수평으로 눕혀 머리가 시선 앞쪽에 오고, 때리는 면이 위(관 뚜껑)를 보게 합니다.\n" +
+                "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다. 손이 낮아도 머리가 뚜껑까지 닿도록 팔을 뻗습니다.\n" +
+                "3) 타격 판정을 너그럽게 하고(타격 영역 12cm, 기준 속도 낮춤), 관을 부수는 타격 수를 4회로 줄입니다.\n" +
+                "4) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
+                "5) 망치의 무게 중심을 머리 쪽으로 옮깁니다.\n\n" +
                 "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
                 "진행", "취소"))
             return;
@@ -148,16 +149,15 @@ public static class BuriedHammerModelSetup
             return;
         }
 
-        // 1) 세워서 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 관 위쪽에 맞춥니다.
+        // 1) 수평으로 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 시선 앞쪽으로 눕히고, 때리는 면을 관 위쪽으로 향하게 합니다.
         var grabSerialized = new SerializedObject(hammerGrab);
-        grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = true;
         grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
         Vector3 faceAxis = DetectHammerFaceAxis(hammer.transform, out string faceReason);
-        grabSerialized.FindProperty("alignFaceToView").boolValue = true;
         grabSerialized.FindProperty("faceLocalAxis").vector3Value = faceAxis;
+        grabSerialized.FindProperty("holdLevelFaceUp").boolValue = true;
         grabSerialized.ApplyModifiedProperties();
-        report.AppendLine("- 망치: 쥐면 머리가 관 뚜껑 쪽을 향하도록 세움 (손잡이 축 = 로컬 Y)");
-        report.AppendLine($"- 망치: 때리는 면이 시선 정면을 보게 함 (앞면 축 = 로컬 {(faceAxis.x > 0f ? "+X" : "-X")}, {faceReason})");
+        report.AppendLine("- 망치: 쥐면 수평으로 눕혀 머리가 시선 앞쪽에 옴 (손잡이 축 = 로컬 Y)");
+        report.AppendLine($"- 망치: 때리는 면이 관 뚜껑(위)을 보게 함 (때리는 면 = 로컬 {(faceAxis.x > 0f ? "+X" : "-X")}, {faceReason})");
 
         // 2) PC 휘두르기
         HammerSwingPc swing = hammer.GetComponent<HammerSwingPc>();
@@ -169,9 +169,35 @@ public static class BuriedHammerModelSetup
 
         var swingSerialized = new SerializedObject(swing);
         swingSerialized.FindProperty("grab").objectReferenceValue = hammerGrab;
+        swingSerialized.FindProperty("strike").objectReferenceValue = strike;
+        swingSerialized.FindProperty("windUpAngle").floatValue = 40f;
+        swingSerialized.FindProperty("followThroughAngle").floatValue = 20f;
+        swingSerialized.FindProperty("autoReachLid").boolValue = true;
         swingSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 망치: 휠 클릭 시 머리를 아래로 젖혔다가 위로 쳐올림, 손이 낮아도 뚜껑까지 팔을 뻗음(최대 45cm)");
 
-        // 3) 4) 떨어짐·눕기, 무게 중심
+        // 3) 타격 판정과 부수는 횟수
+        var strikeSerialized = new SerializedObject(strike);
+        strikeSerialized.FindProperty("hitZoneDepth").floatValue = 0.12f;
+        strikeSerialized.FindProperty("presetSpeeds").vector3Value = new Vector3(0.5f, 0.8f, 1.4f);
+        strikeSerialized.FindProperty("cooldown").floatValue = 0.25f;
+        strikeSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 타격 판정: 뚜껑 아래 12cm 안에서 위로 0.8m/s 이상이면 인정(기본 단계), 연타 간격 0.25초");
+
+        BreakableCoffin coffin = strikeSerialized.FindProperty("target").objectReferenceValue as BreakableCoffin;
+        if (coffin != null)
+        {
+            var coffinSerialized = new SerializedObject(coffin);
+            coffinSerialized.FindProperty("hitsToBreak").intValue = 4;
+            coffinSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 관: 4번 치면 부서짐");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] 망치의 HammerStrike에 BreakableCoffin이 연결되지 않았습니다.");
+        }
+
+        // 4) 5) 떨어짐·눕기, 무게 중심
         Transform head = hammer.transform.Find("Head");
         Vector3 centerOfMass = head != null ? head.localPosition * 0.55f : new Vector3(0f, 0.08f, 0f);
         AddDropSettle(hammer, hammerGrab, hammer.GetComponent<Rigidbody>(), Vector3.up, true, centerOfMass, "망치", report);

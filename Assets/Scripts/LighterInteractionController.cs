@@ -45,6 +45,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     [SerializeField] private bool alignFaceToView;
     [Tooltip("물체의 앞면 방향(로컬). 망치는 때리는 면 쪽 축입니다.")]
     [SerializeField] private Vector3 faceLocalAxis = Vector3.right;
+    [Tooltip("켜면 위 두 정렬 대신, 쥘 때 긴 축(손잡이→머리)을 수평으로 눕혀 시선 앞쪽(관 길이 방향)을 향하게 하고 앞면 축은 관 위쪽(뚜껑)을 보게 합니다. 망치를 수평으로 들고 때리는 면이 뚜껑을 향하게 할 때 씁니다.")]
+    [SerializeField] private bool holdLevelFaceUp;
 
     [Header("PC 파지 높이 보정")]
     [SerializeField, Min(0f)] private float pcHeldLift = 0.08f;
@@ -808,8 +810,15 @@ public sealed class LighterInteractionController : MonoBehaviour
             ? GetColliderCenterWorld(gripCollider)
             : transform.position;
 
-        AlignLighterLongAxisToCoffinUp(gripCollider, currentGripCenter);
-        AlignFaceToView(gripCollider, currentGripCenter);
+        if (holdLevelFaceUp)
+        {
+            AlignLevelFaceUp(gripCollider, currentGripCenter);
+        }
+        else
+        {
+            AlignLighterLongAxisToCoffinUp(gripCollider, currentGripCenter);
+            AlignFaceToView(gripCollider, currentGripCenter);
+        }
 
         holdingHandLocalPosition = hand.MotionAnchor.InverseTransformPoint(transform.position);
         holdingHandLocalRotation = Quaternion.Inverse(hand.MotionAnchor.rotation) * transform.rotation;
@@ -900,10 +909,7 @@ public sealed class LighterInteractionController : MonoBehaviour
 
         Vector3 longAxis = transform.TransformDirection(lighterLongitudinalLocalAxis.normalized).normalized;
         Vector3 face = Vector3.ProjectOnPlane(transform.TransformDirection(faceLocalAxis.normalized), longAxis);
-        Camera view = Camera.main;
-        Vector3 desired = view != null ? Vector3.ProjectOnPlane(view.transform.forward, longAxis) : Vector3.zero;
-        if (desired.sqrMagnitude < 0.04f && coffinInterior != null)
-            desired = Vector3.ProjectOnPlane(coffinInterior.transform.forward, longAxis);
+        Vector3 desired = ViewForwardOnPlane(longAxis);
         if (face.sqrMagnitude < 0.0001f || desired.sqrMagnitude < 0.0001f)
             return;
 
@@ -911,6 +917,43 @@ public sealed class LighterInteractionController : MonoBehaviour
         transform.rotation = Quaternion.AngleAxis(angle, longAxis) * transform.rotation;
         if (gripCollider != null)
             transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
+    }
+
+    /// <summary>
+    /// 긴 축(손잡이→머리)을 수평으로 눕혀 시선 앞쪽을 향하게 하고, 앞면 축(때리는 면)은 관 위쪽을 보게 합니다.
+    /// 누운 채 망치를 앞으로 내밀어 쥐고, 손목을 올려 머리로 뚜껑을 치는 자세입니다.
+    /// </summary>
+    private void AlignLevelFaceUp(Collider gripCollider, Vector3 preservedGripCenter)
+    {
+        if (coffinInterior == null || lighterLongitudinalLocalAxis.sqrMagnitude < 0.0001f ||
+            faceLocalAxis.sqrMagnitude < 0.0001f)
+            return;
+
+        Vector3 longLocal = lighterLongitudinalLocalAxis.normalized;
+        Vector3 faceLocal = Vector3.ProjectOnPlane(faceLocalAxis.normalized, longLocal);
+        Vector3 up = coffinInterior.transform.up.normalized;
+        Vector3 forward = ViewForwardOnPlane(up);
+        if (faceLocal.sqrMagnitude < 0.0001f || forward.sqrMagnitude < 0.0001f)
+            return;
+
+        // 로컬 (긴 축, 앞면 축)을 월드 (앞쪽, 위쪽)으로 보내는 회전입니다.
+        Quaternion localFrame = Quaternion.LookRotation(longLocal, faceLocal.normalized);
+        Quaternion worldFrame = Quaternion.LookRotation(forward.normalized, up);
+        transform.rotation = worldFrame * Quaternion.Inverse(localFrame);
+        if (gripCollider != null)
+            transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
+    }
+
+    /// <summary>
+    /// 시선 방향을 주어진 축에 수직인 면에 투영합니다. 시선이 그 축과 거의 나란하면(누워서 뚜껑을 올려다볼 때) 관의 발 쪽을 씁니다.
+    /// </summary>
+    private Vector3 ViewForwardOnPlane(Vector3 planeNormal)
+    {
+        Camera view = Camera.main;
+        Vector3 desired = view != null ? Vector3.ProjectOnPlane(view.transform.forward, planeNormal) : Vector3.zero;
+        if (desired.sqrMagnitude < 0.04f && coffinInterior != null)
+            desired = Vector3.ProjectOnPlane(coffinInterior.transform.forward, planeNormal);
+        return desired;
     }
 
     private void ReleaseLighter(string releaseSource, bool deferHandVisibilityUntilRebase = true)
