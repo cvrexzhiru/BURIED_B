@@ -1325,15 +1325,24 @@ MonoBehaviour:
   openTopMeshes:
   - {fileID: 430681779}
   hitsToBreak: 5
-  lightLeakFromHit: 4
   crackMaterial: {fileID: 2100000, guid: 3273a06b47e473340b7a18d67d87a4cb, type: 2}
   lightLeakMaterial: {fileID: 2100000, guid: d0f95c253a45c7f44a0da1c74d1c4bde, type: 2}
-  strandsPerHit: 5
-  strandLength: {x: 0.05, y: 0.15}
-  strandWidth: 0.005
+  crackStrands: 7
+  crackLength: {x: 0.08, y: 0.2}
+  crackGrowthPerHit: 0.25
+  crackWidth: 0.012
+  crackBranches: 1
   surfaceOffset: 0.003
-  shakeAmplitude: 0.004
-  shakeDuration: 0.15
+  glowFromHit: 1
+  glowBrightness: {x: 0.35, y: 1}
+  crackLight: 1
+  crackLightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  crackLightIntensity: {x: 0.6, y: 2.5}
+  crackLightRange: 0.7
+  splintersPerHit: 3
+  splinterLifetime: 3
+  lidShake: 0.008
+  lidShakeDuration: 0.18
   pieceColumns: 2
   pieceRows: 4
   pieceThickness: 0.02
@@ -6606,6 +6615,8 @@ MonoBehaviour:
   releaseKey: 20
   alignLongAxisToCoffinUp: 1
   lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
+  alignFaceToView: 0
+  faceLocalAxis: {x: 1, y: 0, z: 0}
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -6670,9 +6681,10 @@ MonoBehaviour:
   restSpeed: 0.06
   restSpin: 0.6
   restTime: 0.25
-  tipSpin: 3.5
+  tipPush: 0.9
   maxTipAttempts: 3
   watchDuration: 5
+  logEvents: 1
   overrideCenterOfMass: 0
   centerOfMassLocal: {x: 0, y: 0.08, z: 0}
 --- !u!1 &646201787
@@ -7080,6 +7092,8 @@ MonoBehaviour:
   releaseKey: 20
   alignLongAxisToCoffinUp: 1
   lighterLongitudinalLocalAxis: {x: 0, y: 1, z: 0}
+  alignFaceToView: 1
+  faceLocalAxis: {x: -1, y: 0, z: 0}
   pcHeldLift: 0.08
   pcHeldLiftTravel: 0.18
   pcHeldCeilingClearance: 0.075
@@ -7162,9 +7176,10 @@ MonoBehaviour:
   restSpeed: 0.06
   restSpin: 0.6
   restTime: 0.25
-  tipSpin: 3.5
+  tipPush: 0.9
   maxTipAttempts: 3
   watchDuration: 5
+  logEvents: 1
   overrideCenterOfMass: 1
   centerOfMassLocal: {x: 0, y: 0.077, z: 0}
 --- !u!114 &659317683
@@ -7190,7 +7205,7 @@ MonoBehaviour:
   followThroughAngle: 8
   windUpDrop: 0.04
   strikeReach: 0.16
-  windUpTowardHead: 1
+  swingTowardFace: 1
 --- !u!1 &781168827
 GameObject:
   m_ObjectHideFlags: 0
