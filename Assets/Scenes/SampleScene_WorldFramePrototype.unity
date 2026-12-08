@@ -7031,11 +7031,8 @@ MonoBehaviour:
   hintTiming: 0
   hintDelay: 1.5
   hintDuration: 0
-  hintKorean: "\uB9DD\uCE58\uB97C \uC950\uACE0 \uC704\uB85C \uD718\uB458\uB7EC\n\uAD00
-    \uB69C\uAED1\uC744 \uB0B4\uB9AC\uCE58\uC138\uC694"
-  hintEnglish: 'Grab the hammer and swing it up
-
-    to strike the coffin lid'
+  hintKorean: "\uB9DD\uCE58\uB85C \uAD00 \uB69C\uAED1\uC744 \uCCD0\uC11C \uBD80\uC218\uC138\uC694"
+  hintEnglish: Smash the lid with the hammer
 --- !u!114 &659317678
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8173,11 +8170,10 @@ MonoBehaviour:
   startAction: {fileID: -8583678101785536446, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
   textSettings: {fileID: 1441389989}
   titleText: BURIED
-  promptText: 'Pull the trigger to wake up
+  promptText: 'Pull the trigger to start
 
     (PC: Enter)'
-  promptTextKorean: "\uD2B8\uB9AC\uAC70\uB97C \uB2F9\uACA8 \uAE68\uC5B4\uB098\uAE30\n(PC:
-    Enter)"
+  promptTextKorean: "\uD2B8\uB9AC\uAC70\uB97C \uB2F9\uACA8 \uC2DC\uC791\n(PC: Enter)"
   promptDistance: 1.5
   textColor: {r: 0.85, g: 0.82, b: 0.75, a: 1}
   restartDelay: 4
@@ -8349,8 +8345,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 83fed264600237645a878b5382bb3f2f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UiTextSettings
-  koreanFont: {fileID: 0}
-  language: 0
+  koreanFont: {fileID: 12800000, guid: 33aa02b4db7d0434099faa526a0a2407, type: 3}
+  language: 1
 --- !u!114 &1441389990
 MonoBehaviour:
   m_ObjectHideFlags: 0
