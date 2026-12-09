@@ -15,6 +15,13 @@ using UnityEngine.XR;
 /// - 손 회전: 보정하는 순간의 컨트롤러 방향을 손 리그의 기본 방향으로 봅니다.
 /// - 다시 맞추기: 시작 트리거를 눌러 깨어날 때(Title → WakingUp)와, Meta 버튼 길게 누르기로 정면을 다시 맞출 때.
 /// - 관 안 제한: 시점과 손목이 관 내부 경계(여유 거리 포함)를 넘지 않습니다. 쥔 물체는 잡기 컴포넌트가 따로 관 안에 둡니다.
+/// - 머리 기준점: 카메라 시작 위치를 관 안(벽에서 조금 안쪽)으로 보정해 기준으로 씁니다. 그래야 고개를 들고 숙이는 만큼
+///   시점이 실제로 움직입니다.
+/// - 몸 기준 머리 범위: 머리는 기준점에서 목을 움직이는 정도만 움직입니다. 서거나 앉아서 걸음을 옮겨도
+///   시점이 관을 따라 미끄러지지 않습니다.
+/// - 손은 화면에 보이는 머리를 기준으로 둡니다(실제 머리→실제 손 거리 그대로). 머리가 범위나 벽에 막혀도 손이 몸에서 떨어지지 않습니다.
+/// - 시뮬레이터 손 조작(에디터 전용): Meta XR Simulator처럼 키보드로 컨트롤러 위치를 옮길 수 없는 런타임에서
+///   썸스틱·A/B 버튼으로 손을 옮기고 썸스틱 누르기로 위로 휘두릅니다. Quest 빌드에는 동작하지 않습니다.
 /// </summary>
 [DefaultExecutionOrder(32000)]
 public sealed class ControllerHandPoseBridge : MonoBehaviour
@@ -41,6 +48,34 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [SerializeField, Range(0f, 0.2f)] private float headWallMargin = 0.08f;
     [Tooltip("손목이 관 벽·뚜껑·바닥에서 떨어져 있어야 하는 거리(m)")]
     [SerializeField, Range(0f, 0.2f)] private float handWallMargin = 0.05f;
+
+    [Header("몸 기준 머리 이동 범위")]
+    [Tooltip("켜면 시점이 보정한 머리 위치에서 아래 범위까지만 움직입니다. 걸음을 옮겨도 시점이 관을 따라 미끄러지지 않습니다.")]
+    [SerializeField] private bool limitHeadToBody = true;
+    [Tooltip("머리가 움직일 수 있는 거리(m, 한쪽 방향): x=좌우, y=위아래, z=앞뒤(발 쪽이 +). 관 벽 제한은 따로 적용됩니다.")]
+    [SerializeField] private Vector3 headMoveRange = new Vector3(0.15f, 0.15f, 0.2f);
+    [Tooltip("손 위치를 화면에 보이는 머리 기준으로 둡니다. 머리가 몸 범위나 관 벽에 막혀 멈추면 손도 같이 따라와 몸에서 떨어지지 않습니다. 끄면 보정 순간의 머리 기준으로만 계산합니다.")]
+    [SerializeField] private bool handsFollowHead = true;
+    [Tooltip("카메라 시작 위치가 관 벽(여유 거리 포함)에 너무 붙어 있거나 관 밖이면, 벽에서 이만큼(m) 더 안쪽을 머리 기준점으로 씁니다. 그래야 고개를 들거나 숙일 여유가 생깁니다.")]
+    [SerializeField, Range(0f, 0.2f)] private float headRestClearance = 0.06f;
+
+#pragma warning disable 0414 // 아래 값은 에디터에서만 씁니다. 빌드와 직렬화 구조를 같게 두려고 필드는 항상 선언합니다.
+    [Header("시뮬레이터 손 조작 (에디터 전용)")]
+    [Tooltip("Meta XR Simulator에서 썸스틱(Y/H/G/J)=앞뒤·좌우, B/Y(N)=위, A/X(B)=아래, 썸스틱 누르기(I)=위로 휘두르기, A/X+B/Y 같이=원위치. Quest 빌드에서는 동작하지 않습니다.")]
+    [SerializeField] private bool simulatorHandControls = true;
+    [Tooltip("OpenXR 런타임 이름에 이 글자가 있으면 시뮬레이터로 봅니다.")]
+    [SerializeField] private string simulatorRuntimeKeyword = "Simulator";
+    [Tooltip("손을 옮기는 속도(m/s)")]
+    [SerializeField, Range(0.05f, 1f)] private float simulatorMoveSpeed = 0.3f;
+    [Tooltip("컨트롤러 위치에서 손을 옮길 수 있는 최대 거리(m, 축마다)")]
+    [SerializeField, Range(0.1f, 1f)] private float simulatorMoveLimit = 0.6f;
+    [Tooltip("썸스틱 누르기로 휘두를 때 위로 올라가는 높이(m)")]
+    [SerializeField, Range(0.05f, 0.4f)] private float simulatorSwingHeight = 0.2f;
+    [Tooltip("휘두를 때 올라가는 시간(초). 높이 ÷ 시간이 타격 속도입니다(기본 2 m/s).")]
+    [SerializeField, Range(0.05f, 0.5f)] private float simulatorSwingUpTime = 0.1f;
+    [Tooltip("휘두른 뒤 내려오는 시간(초)")]
+    [SerializeField, Range(0.05f, 0.5f)] private float simulatorSwingDownTime = 0.2f;
+#pragma warning restore 0414
 
     [Header("다시 맞추기")]
     [Tooltip("시작 트리거를 눌러 깨어날 때 머리 방향·위치와 손 회전을 다시 맞춥니다.")]
@@ -74,6 +109,13 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     private bool nearClipOverridden;
     private float originalNearClipPlane;
 
+    // 몸 기준 머리 범위
+    private Quaternion bodyFrame = Quaternion.identity; // 카메라 부모 공간에서 몸의 좌우·위·앞(발 쪽) 축
+    private Vector3 headRestLocal;                      // 머리 기준점(카메라 부모 공간). 관 안으로 보정한 카메라 시작 위치
+    private Vector3 renderedHeadLocal;                  // 이번 프레임에 실제로 놓은 시점 위치(카메라 부모 공간)
+    private Vector3 trackedHeadPosition;                // 이번 프레임의 헤드셋 위치(추적 공간)
+    private bool headLimitLogged;
+
     private sealed class HandCalibration
     {
         internal bool calibrated;
@@ -81,6 +123,22 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         internal bool restRotationCaptured;
         internal Quaternion rotationOffset = Quaternion.identity;
     }
+
+#if UNITY_EDITOR
+    private sealed class SimulatorHandState
+    {
+        internal Vector3 offset;          // 몸 기준 축(bodyFrame)으로 옮긴 거리
+        internal float swingTime = -1f;   // 0 이상이면 휘두르는 중
+        internal bool stickWasPressed;
+        internal bool resetWasPressed;
+        internal bool movedLogged;
+    }
+
+    private readonly SimulatorHandState leftSimulator = new();
+    private readonly SimulatorHandState rightSimulator = new();
+    private bool simulatorRuntimeChecked;
+    private bool simulatorRuntimeActive;
+#endif
 
     private void Awake()
     {
@@ -104,6 +162,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         Transform cameraTransform = trackingCamera.transform;
         cameraParent = cameraTransform.parent;
         cameraStartPose = new Pose(cameraTransform.localPosition, cameraTransform.localRotation);
+        bodyFrame = YawOnly(cameraStartPose.rotation);
         cameraPoseDriver = trackingCamera.GetComponent<TrackedPoseDriver>();
     }
 
@@ -135,9 +194,16 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     private void LateUpdate()
     {
         if (ShouldRunVrBridge())
+        {
+#if UNITY_EDITOR
+            UpdateSimulatorHandControls(Time.deltaTime);
+#endif
             ApplyTracking();
+        }
         else
+        {
             RestoreHeadTracking();
+        }
     }
 
     [BeforeRenderOrder(32000)]
@@ -212,7 +278,8 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
 
         recalibrateRequested = false;
 
-        Vector3 localPosition = MapTrackingPointToCameraSpace(headPose.position);
+        Vector3 rawLocalPosition = MapTrackingPointToCameraSpace(headPose.position);
+        Vector3 localPosition = LimitHeadToBody(rawLocalPosition);
         if (keepInsideCoffin && cameraParent != null)
         {
             Vector3 world = cameraParent.TransformPoint(localPosition);
@@ -220,6 +287,8 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
             localPosition = cameraParent.InverseTransformPoint(clamped);
         }
 
+        renderedHeadLocal = localPosition;
+        trackedHeadPosition = headPose.position;
         trackingCamera.transform.SetLocalPositionAndRotation(localPosition, yawAlignment * headPose.rotation);
         return true;
     }
@@ -231,8 +300,38 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         Quaternion headYaw = YawOnly(headPose.rotation);
         yawAlignment = cameraYaw * Quaternion.Inverse(headYaw);
         headCalibrated = true;
+        UpdateHeadRest();
         Debug.Log($"[XR 추적] 시점 맞춤({reason}): 좌우 {yawAlignment.eulerAngles.y:F0}도 회전, " +
                   $"헤드셋 기울기 위아래 {SignedAngle(headPose.rotation.eulerAngles.x):F0}도·옆 {SignedAngle(headPose.rotation.eulerAngles.z):F0}도는 그대로 둠", this);
+    }
+
+    /// <summary>
+    /// 머리 기준점을 정합니다. 카메라 시작 위치가 관 벽에 붙어 있거나 관 밖이면 벽에서 조금 안쪽으로 옮깁니다.
+    /// 기준점이 관 밖에 있으면 시점이 늘 벽에 눌려 고개를 움직여도 시점이 따라오지 않고, 손도 그만큼 어긋납니다.
+    /// </summary>
+    private void UpdateHeadRest()
+    {
+        headRestLocal = cameraStartPose.position;
+        if (!keepInsideCoffin || cameraParent == null || coffinInterior == null)
+            return;
+
+        Vector3 startWorld = cameraParent.TransformPoint(cameraStartPose.position);
+        Vector3 restWorld = ClampInsideCoffin(startWorld, headWallMargin + headRestClearance);
+        headRestLocal = cameraParent.InverseTransformPoint(restWorld);
+
+        float moved = Vector3.Distance(startWorld, restWorld);
+        if (moved > 0.01f)
+        {
+            Debug.Log($"[XR 추적] 카메라 시작 위치가 관 벽에 너무 가깝거나 관 밖이라(관 기준 {CoffinLocal(startWorld):F2}) " +
+                      $"{moved:F2}m 안쪽(관 기준 {CoffinLocal(restWorld):F2})을 머리 기준점으로 씁니다.", this);
+        }
+    }
+
+    private Vector3 CoffinLocal(Vector3 world)
+    {
+        return coffinInterior != null
+            ? coffinInterior.transform.InverseTransformPoint(world) - coffinInterior.center
+            : world;
     }
 
     /// <summary>
@@ -240,7 +339,31 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     /// </summary>
     private Vector3 MapTrackingPointToCameraSpace(Vector3 trackingPoint)
     {
-        return cameraStartPose.position + yawAlignment * (trackingPoint - headStartPose.position);
+        return headRestLocal + yawAlignment * (trackingPoint - headStartPose.position);
+    }
+
+    /// <summary>
+    /// 머리 위치를 보정한 위치 기준 몸 범위(headMoveRange) 안으로 제한합니다. 축은 몸 기준(좌우·위아래·발 쪽)입니다.
+    /// </summary>
+    private Vector3 LimitHeadToBody(Vector3 rawLocalPosition)
+    {
+        if (!limitHeadToBody)
+            return rawLocalPosition;
+
+        Vector3 offset = Quaternion.Inverse(bodyFrame) * (rawLocalPosition - headRestLocal);
+        Vector3 limited = new Vector3(
+            Mathf.Clamp(offset.x, -headMoveRange.x, headMoveRange.x),
+            Mathf.Clamp(offset.y, -headMoveRange.y, headMoveRange.y),
+            Mathf.Clamp(offset.z, -headMoveRange.z, headMoveRange.z));
+
+        if (!headLimitLogged && (limited - offset).sqrMagnitude > 0.0001f)
+        {
+            headLimitLogged = true;
+            Debug.Log($"[XR 추적] 머리가 몸 기준 범위(좌우 {headMoveRange.x:F2}·위아래 {headMoveRange.y:F2}·앞뒤 {headMoveRange.z:F2}m)를 넘어 " +
+                      "시점을 범위 끝에 두었습니다. 걸음을 옮겨도 시점은 관 안 제자리에 있습니다. (이 안내는 한 번만 표시)", this);
+        }
+
+        return headRestLocal + bodyFrame * limited;
     }
 
     private void ApplyHandPose(XRNode node, Transform hand, Transform wrist, HandCalibration calibration)
@@ -261,10 +384,17 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         }
 
         // 실제 머리에 대한 실제 손 위치를 그대로 옮깁니다.
-        Vector3 headTracking = headStartPose.position;
-        Vector3 offsetFromHead = (devicePose.position - headTracking) * positionScale;
-        Vector3 wristTracking = headTracking + offsetFromHead + devicePose.rotation * controllerToWristOffset;
-        Vector3 wristLocal = MapTrackingPointToCameraSpace(wristTracking);
+        // 손 = 머리 + (실제 손 - 실제 머리). 기본은 화면에 보이는 머리를 기준으로 해서,
+        // 머리가 몸 범위나 관 벽에 막혀 멈춰도 손이 몸에서 떨어지지 않게 합니다.
+        Vector3 headTracking = handsFollowHead ? trackedHeadPosition : headStartPose.position;
+        Vector3 wristOffsetTracking = (devicePose.position - headTracking) * positionScale +
+                                      devicePose.rotation * controllerToWristOffset;
+        Vector3 wristLocal = handsFollowHead
+            ? renderedHeadLocal + yawAlignment * wristOffsetTracking
+            : MapTrackingPointToCameraSpace(headStartPose.position + wristOffsetTracking);
+#if UNITY_EDITOR
+        wristLocal += SimulatorHandOffset(node);
+#endif
         Vector3 wristWorld = cameraParent != null ? cameraParent.TransformPoint(wristLocal) : wristLocal;
         if (keepInsideCoffin)
             wristWorld = ClampInsideCoffin(wristWorld, handWallMargin);
@@ -358,8 +488,13 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         leftCalibration.calibrated = false;
         rightCalibration.calibrated = false;
         recalibrateRequested = false;
+#if UNITY_EDITOR
+        ResetSimulatorHands();
+#endif
         if (!headCalibrated)
             return;
+
+        headLimitLogged = false;
 
         headCalibrated = false;
         if (trackingCamera != null && trackingCamera.transform.parent == cameraParent)
@@ -389,6 +524,139 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
             trackingCamera.nearClipPlane = originalNearClipPlane;
         nearClipOverridden = false;
     }
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// Meta XR Simulator는 키보드로 헤드셋은 옮길 수 있지만 컨트롤러는 몸(또는 머리)을 따라다니기만 합니다.
+    /// 그래서 시뮬레이터 런타임일 때만 컨트롤러 버튼으로 손을 옮겨 잡기·타격을 시험할 수 있게 합니다.
+    /// </summary>
+    private void UpdateSimulatorHandControls(float deltaTime)
+    {
+        if (!simulatorHandControls || !headCalibrated || deltaTime <= 0f || !IsSimulatorRuntime())
+            return;
+
+        UpdateSimulatorHand(XRNode.LeftHand, leftSimulator, deltaTime);
+        UpdateSimulatorHand(XRNode.RightHand, rightSimulator, deltaTime);
+    }
+
+    private bool IsSimulatorRuntime()
+    {
+        if (simulatorRuntimeChecked)
+            return simulatorRuntimeActive;
+
+        string runtimeName = UnityEngine.XR.OpenXR.OpenXRRuntime.name;
+        if (string.IsNullOrEmpty(runtimeName))
+            return false; // 아직 런타임 이름을 모르면 다음 프레임에 다시 확인합니다.
+
+        simulatorRuntimeChecked = true;
+        simulatorRuntimeActive = !string.IsNullOrEmpty(simulatorRuntimeKeyword) &&
+            runtimeName.IndexOf(simulatorRuntimeKeyword, System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+        if (simulatorRuntimeActive)
+        {
+            Debug.Log($"[XR 시뮬레이터] '{runtimeName}' 런타임에서 손 조작을 켰습니다(에디터 전용). " +
+                      "썸스틱 Y/H/G/J=손 앞뒤·좌우, N(B/Y)=위, B(A/X)=아래, I(썸스틱 누르기)=위로 휘두르기, B+N 같이=원위치, " +
+                      "U=잡기/놓기, T=라이터 켜기", this);
+        }
+        else
+        {
+            Debug.Log($"[XR 시뮬레이터] OpenXR 런타임 '{runtimeName}' — 시뮬레이터가 아니므로 시뮬레이터 손 조작은 끕니다.", this);
+        }
+
+        return simulatorRuntimeActive;
+    }
+
+    private void UpdateSimulatorHand(XRNode node, SimulatorHandState state, float deltaTime)
+    {
+        InputDevice device = InputDevices.GetDeviceAtXRNode(node);
+        if (!device.isValid)
+            return;
+
+        device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
+        device.TryGetFeatureValue(CommonUsages.primaryButton, out bool downButton);   // A/X
+        device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool upButton);   // B/Y
+        device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool stickClick);
+
+        bool resetPressed = downButton && upButton;
+        if (resetPressed)
+        {
+            if (!state.resetWasPressed)
+            {
+                state.offset = Vector3.zero;
+                state.swingTime = -1f;
+                Debug.Log($"[XR 시뮬레이터] {node} 손을 컨트롤러 위치로 되돌렸습니다.", this);
+            }
+        }
+        else
+        {
+            const float deadZone = 0.2f;
+            float side = Mathf.Abs(stick.x) > deadZone ? stick.x : 0f;
+            float forward = Mathf.Abs(stick.y) > deadZone ? stick.y : 0f;
+            float vertical = (upButton ? 1f : 0f) - (downButton ? 1f : 0f);
+            Vector3 move = new Vector3(side, vertical, forward);
+            if (move.sqrMagnitude > 0f)
+            {
+                state.offset += move * (simulatorMoveSpeed * deltaTime);
+                state.offset = new Vector3(
+                    Mathf.Clamp(state.offset.x, -simulatorMoveLimit, simulatorMoveLimit),
+                    Mathf.Clamp(state.offset.y, -simulatorMoveLimit, simulatorMoveLimit),
+                    Mathf.Clamp(state.offset.z, -simulatorMoveLimit, simulatorMoveLimit));
+                if (!state.movedLogged)
+                {
+                    state.movedLogged = true;
+                    Debug.Log($"[XR 시뮬레이터] {node} 손을 버튼으로 옮기는 중입니다(이 안내는 한 번만 표시).", this);
+                }
+            }
+        }
+
+        state.resetWasPressed = resetPressed;
+
+        if (stickClick && !state.stickWasPressed && state.swingTime < 0f)
+        {
+            state.swingTime = 0f;
+            Debug.Log($"[XR 시뮬레이터] {node} 위로 휘두르기 " +
+                      $"({simulatorSwingHeight:F2}m, 약 {simulatorSwingHeight / Mathf.Max(0.01f, simulatorSwingUpTime):F1} m/s)", this);
+        }
+
+        state.stickWasPressed = stickClick;
+
+        if (state.swingTime >= 0f)
+        {
+            state.swingTime += deltaTime;
+            if (state.swingTime > simulatorSwingUpTime + simulatorSwingDownTime)
+                state.swingTime = -1f;
+        }
+    }
+
+    /// <summary>시뮬레이터 손 조작으로 더할 손목 이동량(카메라 부모 공간)입니다.</summary>
+    private Vector3 SimulatorHandOffset(XRNode node)
+    {
+        if (!simulatorRuntimeActive)
+            return Vector3.zero;
+
+        SimulatorHandState state = node == XRNode.LeftHand ? leftSimulator : rightSimulator;
+        Vector3 offset = state.offset;
+        if (state.swingTime >= 0f)
+        {
+            float lift = state.swingTime < simulatorSwingUpTime
+                ? state.swingTime / simulatorSwingUpTime
+                : 1f - (state.swingTime - simulatorSwingUpTime) / simulatorSwingDownTime;
+            offset.y += simulatorSwingHeight * Mathf.Clamp01(lift);
+        }
+
+        return bodyFrame * offset;
+    }
+
+    private void ResetSimulatorHands()
+    {
+        leftSimulator.offset = Vector3.zero;
+        leftSimulator.swingTime = -1f;
+        rightSimulator.offset = Vector3.zero;
+        rightSimulator.swingTime = -1f;
+        simulatorRuntimeChecked = false;
+        simulatorRuntimeActive = false;
+    }
+#endif
 
     private static bool TryReadPose(XRNode node, out Pose pose)
     {

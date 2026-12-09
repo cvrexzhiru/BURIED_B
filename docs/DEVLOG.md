@@ -1,5 +1,24 @@
 # 개발 로그
 
+## 2026-12-09 — VR 잡기 판정 시점 수정, 머리 기준점·몸 기준 머리 범위, 시뮬레이터 손 조작
+
+- 상태: Meta XR Simulator(v207.1, Meta Quest 3 프로필)로 VR 경로를 시작 → 라이터·망치 잡기 → 관 파괴 → 탈출까지 확인. [실기기 VR 검증 필요]
+- 시뮬레이터 테스트에서 찾은 문제:
+  1. VR 그립 잡기 판정이 프레임 앞쪽(입력 처리 단계)에서 이뤄져, VirtualGrasp가 추적 원본 위치로 옮겨 둔 손목으로 거리를 쟀다. 손이 라이터 옆에 있어도 약 2.4m 떨어진 것으로 판정돼 Quest에서도 아무것도 잡을 수 없었을 문제.
+  2. 카메라 시작 위치가 관 내부 영역(PlayArea) 뚜껑보다 0.63m 위(관 기준 높이 0.88, 뚜껑 0.25)라 VR 시점이 늘 뚜껑에 눌려 있었다. 고개를 위아래로 움직여도 시점이 따라오지 않았고, 손은 그 높이 기준으로 계산돼 뚜껑에 붙어 보였다.
+  3. 걸음을 옮기면 시점이 관 길이(2.2m)를 따라 그대로 미끄러졌다(시뮬레이터 W 1초에 1m).
+  4. Meta XR Simulator는 키보드로 헤드셋은 옮기지만 컨트롤러만 따로 옮기는 키가 없다(Input bindings 패널 확인). 컨트롤러는 머리/몸을 따라다니기만 한다.
+- 수정:
+  - LighterInteractionController: VR 그립 잡기를 LateUpdate(실행 순서 34000, 손 보정 32000 뒤)에서 판정한다. 놓기는 그대로 즉시. 그립이 닿지 않으면 손 표면 간격·손목·물체 위치를 진단 로그로 남긴다. 종료 시 손목이 먼저 사라졌을 때 진단 로그의 NullReference를 막았다.
+  - ControllerHandPoseBridge
+    - 머리 기준점: 카메라 시작 위치를 관 벽에서 8cm(벽 여유)+6cm(Head Rest Clearance) 안쪽으로 보정해 기준으로 쓴다. 이번 씬은 0.77m 아래(관 기준 높이 0.11)로 옮겨진다.
+    - 몸 기준 머리 범위(Limit Head To Body): 기준점에서 좌우 0.15·위아래 0.15·앞뒤 0.2m까지만 움직인다.
+    - 손은 화면에 보이는 머리 기준(Hands Follow Head): 실제 머리→실제 손 거리를 그대로 옮기므로 머리가 범위·벽에 막혀도 손이 몸에서 떨어지지 않는다.
+    - 시뮬레이터 손 조작(에디터 전용, OpenXR 런타임 이름에 Simulator가 있을 때만): 썸스틱 Y/H/G/J=손 앞뒤·좌우, N(B/Y)=위, B(A/X)=아래, I(썸스틱 누르기)=위로 휘두르기(0.2m, 약 2m/s), B+N 같이=원위치. Quest 빌드에서는 동작하지 않는다.
+- 검증(Meta XR Simulator): 그립 거리 2.4m → 0.09m, 라이터 잡기 성공, 망치 잡기 → I로 4회 타격(2.00m/s, 기준 0.80) → 관 뚜껑 파괴 → Escaped "탈출 성공". 머리 범위 안내 로그 확인. 컴파일 오류·Console 오류 0건.
+- 주의: Play 중에 스크립트가 다시 컴파일되면(도메인 다시 불러오기) VirtualGrasp 네이티브 플러그인 때문에 다음 Play 종료·시작에서 Unity가 강제 종료됐다(2회: SaveGraspDB, VG_Controller.Initialize). 씬·에셋 손상은 없었다. 스크립트 수정은 Play를 끈 뒤에 하고, Unity Preferences > General > Script Changes While Playing을 "Recompile After Finished Playing"으로 두는 것을 권장한다.
+- 확인 필요: PC 시점(관 기준 높이 0.88)과 VR 시점(0.11)의 높이가 다르다. 관 내부 BoxCollider(PlayArea)가 실제 관 모델 내부와 맞는지 씬에서 확인이 필요하다.
+
 ## 2026-12-08 — VR 머리·손 보정과 관 안 제한 (ControllerHandPoseBridge)
 
 - 상태: [VR 검증 필요] (PC 동작은 바뀌지 않음, 에디터 PC에서는 이 코드가 실행되지 않음)

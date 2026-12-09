@@ -267,6 +267,8 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void LateUpdate()
     {
+        ProcessQueuedVrGrabs();
+
         if (holdingHand != null && holdingHand.MotionAnchor != null)
         {
             ApplyHeldLighterPose();
@@ -575,7 +577,17 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
 
         float surfaceGap = GetHandToLighterSurfaceGap(hand);
-        if (surfaceGap <= grabDistance && CanClaimHand(hand, surfaceGap, hand == leftHand ? "왼쪽" : "오른쪽"))
+        string handName = hand == leftHand ? "왼쪽" : "오른쪽";
+        if (surfaceGap > grabDistance)
+        {
+            // VR 그립이 닿지 않았을 때도 얼마나 떨어져 있는지 알려 줍니다(시뮬레이터·실기기 테스트에서 손을 어디로 옮길지 판단용).
+            if (logDiagnostics)
+                Debug.Log($"[{name} 진단] {handName} 그립: 손 표면 간격={surfaceGap:F3}m, 허용={grabDistance:F3}m, 판정=범위 밖, " +
+                          $"손목={hand.MotionAnchor.position:F2}, 물체={transform.position:F2}", this);
+            return;
+        }
+
+        if (CanClaimHand(hand, surfaceGap, handName))
             GrabWithHand(hand);
     }
 
@@ -753,6 +765,35 @@ public sealed class LighterInteractionController : MonoBehaviour
         HandleGrabValue(rightHand, context.ReadValue<float>(), ref rightGripPressed, "XR 오른손 그립");
     }
 
+    // VR 그립 입력은 프레임 앞쪽(입력 처리 단계)에서 들어옵니다. 그 시점의 손목은 VirtualGrasp가 추적 원본 위치로
+    // 옮겨 둔 상태라 관 안 손 위치와 다릅니다. 그래서 잡기 판정은 ControllerHandPoseBridge(32000)가 손을 관 안
+    // 위치로 옮긴 뒤인 이 컴포넌트의 LateUpdate(34000)에서 합니다.
+    private bool leftVrGrabQueued;
+    private bool rightVrGrabQueued;
+
+    private void QueueVrGrab(HandBinding hand)
+    {
+        if (hand == leftHand)
+            leftVrGrabQueued = true;
+        else if (hand == rightHand)
+            rightVrGrabQueued = true;
+    }
+
+    private void ProcessQueuedVrGrabs()
+    {
+        if (leftVrGrabQueued)
+        {
+            leftVrGrabQueued = false;
+            TryGrabWithHand(leftHand);
+        }
+
+        if (rightVrGrabQueued)
+        {
+            rightVrGrabQueued = false;
+            TryGrabWithHand(rightHand);
+        }
+    }
+
     // 그립 값이 0까지 내려가지 않아도 눌림/뗌을 구분하도록 두 기준을 따로 둡니다.
     private void HandleGrabValue(HandBinding hand, float value, ref bool gripPressed, string source)
     {
@@ -761,7 +802,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         if (vrGrabMode == VrGrabMode.Hold)
         {
             if (value >= grabPressThreshold)
-                TryGrabWithHand(hand);
+                QueueVrGrab(hand);
             else if (value <= releaseLevel && holdingHand == hand)
                 ReleaseLighter(source + " 뗌");
             return;
@@ -774,7 +815,7 @@ public sealed class LighterInteractionController : MonoBehaviour
             if (holdingHand == hand)
                 ReleaseLighter(source + " 다시 누름");
             else
-                TryGrabWithHand(hand);
+                QueueVrGrab(hand);
         }
         else if (gripPressed && value <= releaseLevel)
         {
@@ -1053,7 +1094,8 @@ public sealed class LighterInteractionController : MonoBehaviour
 #if UNITY_EDITOR
         if (logDiagnostics)
             Debug.Log($"[라이터 PC 손 재기준화] 입력={releaseSource}, 손={(releasedHand == leftHand ? "왼손" : "오른손")}, " +
-            $"적용={pcHandRebased}, 손목={releasedHand.MotionAnchor.position:F3}, 프레임={Time.frameCount}", this);
+            $"적용={pcHandRebased}, 손목={(releasedHand.MotionAnchor != null ? releasedHand.MotionAnchor.position : Vector3.zero):F3}, " +
+            $"프레임={Time.frameCount}", this);
 #endif
         LogReleasePoseDiagnostic(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후", releasedHand.MotionAnchor);
         LogCameraRelativeLighterDiagnostic($"{(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후")} ({releaseSource})", releasedHand.MotionAnchor);
@@ -1420,6 +1462,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     {
         Unsubscribe(leftGrabAction, OnLeftGrabPerformed, OnLeftGrabCanceled);
         Unsubscribe(rightGrabAction, OnRightGrabPerformed, OnRightGrabCanceled);
+        leftVrGrabQueued = false;
+        rightVrGrabQueued = false;
         ReleaseLighter("컴포넌트 비활성화", false);
         RestorePendingHandVisibility();
         Instances.Remove(this);
