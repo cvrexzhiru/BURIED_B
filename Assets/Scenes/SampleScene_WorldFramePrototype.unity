@@ -6987,6 +6987,24 @@ MonoBehaviour:
   rightHandRoot: {fileID: 221214848}
   positionScale: 1
   applyRotation: 1
+  controllerToWristOffset: {x: 0, y: 0, z: 0}
+  keepInsideCoffin: 1
+  coffinInterior: {fileID: 0}
+  headWallMargin: 0.08
+  handWallMargin: 0.05
+  limitHeadToBody: 1
+  headMoveRange: {x: 0.15, y: 0.15, z: 0.2}
+  handsFollowHead: 1
+  headRestClearance: 0.06
+  simulatorHandControls: 1
+  simulatorRuntimeKeyword: Simulator
+  simulatorMoveSpeed: 0.3
+  simulatorMoveLimit: 0.6
+  simulatorSwingHeight: 0.2
+  simulatorSwingUpTime: 0.1
+  simulatorSwingDownTime: 0.2
+  recalibrateOnWakeUp: 1
+  recalibrateOnRecenter: 1
   overrideVrNearClipPlane: 1
   vrNearClipPlane: 0.03
 --- !u!1 &659317676
@@ -7027,8 +7045,8 @@ MonoBehaviour:
   grab: {fileID: 659317679}
   hint: {fileID: 1441389988}
   coffin: {fileID: 430681785}
-  startAvailable: 1
-  hintTiming: 0
+  startAvailable: 0
+  hintTiming: 1
   hintDelay: 1.5
   hintDuration: 0
   hintKorean: "\uB9DD\uCE58\uB85C \uAD00 \uB69C\uAED1\uC744 \uCCD0\uC11C \uBD80\uC218\uC138\uC694"
@@ -7146,7 +7164,7 @@ Transform:
   m_GameObject: {fileID: 659317676}
   serializedVersion: 2
   m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0.2, y: -0.17, z: -0.25}
+  m_LocalPosition: {x: -0.17511997, y: 0.03246681, z: -0.22724506}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7212,6 +7230,168 @@ MonoBehaviour:
   autoReachLid: 1
   reachOvershoot: 0.04
   maxReach: 0.45
+--- !u!1001 &677142731
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 183928355864846559, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.57000005
+      objectReference: {fileID: 0}
+    - target: {fileID: 2238857687569298894, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_Name
+      value: Hanging_RectTinCan
+      objectReference: {fileID: 0}
+    - target: {fileID: 7988069041401150274, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 7988069041401150274, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.27
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.88
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.88
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.88
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.17511998
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.0003999956
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.20594
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004371139
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8065380601968036298, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2238857687569298894, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 677142736}
+  m_SourcePrefab: {fileID: 100100000, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+--- !u!1 &677142732 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2238857687569298894, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+  m_PrefabInstance: {fileID: 677142731}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &677142733 stripped
+BoxCollider:
+  m_CorrespondingSourceObject: {fileID: 8908930496125925252, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+  m_PrefabInstance: {fileID: 677142731}
+  m_PrefabAsset: {fileID: 0}
+--- !u!65 &677142734 stripped
+BoxCollider:
+  m_CorrespondingSourceObject: {fileID: 7153363095509761580, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+  m_PrefabInstance: {fileID: 677142731}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &677142735 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5842589903664354662, guid: c08d30d4e6d17c9468e5ede7340c0a39, type: 3}
+  m_PrefabInstance: {fileID: 677142731}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 677142732}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 67a023eed93bb3d4780b5fe585458e1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HangingTinCanController
+--- !u!114 &677142736
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 677142732}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08e9b2e229e83cd4d8fcd1872e530898, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CombinationLockPuzzle
+  tinCan: {fileID: 677142735}
+  padlockCollider: {fileID: 677142734}
+  lidColliders:
+  - {fileID: 677142733}
+  hammer: {fileID: 659317677}
+  gameFlow: {fileID: 1441389984}
+  hint: {fileID: 1441389988}
+  textSettings: {fileID: 1441389989}
+  handSource: {fileID: 659014443}
+  screenFader: {fileID: 1441389986}
+  code: 119
+  startDigits: 000
+  approachDistance: 0.1
+  panelTowardViewer: 0.08
+  panelUpOffset: 0.02
+  pokeDepth: 0.02
+  pokeCooldown: 0.25
+  unlockDelay: 0.6
+  closeDistance: 0.4
+  hapticAmplitude: 0.3
+  approachVrKorean: "{0} \uBC84\uD2BC\uC744 \uB20C\uB7EC \uC790\uBB3C\uC1E0\uB97C
+    \uD655\uC778\uD558\uC138\uC694"
+  approachVrEnglish: Press {0} to check the lock
+  approachPcKorean: "B \uD0A4\uB97C \uB20C\uB7EC \uC790\uBB3C\uC1E0\uB97C \uD655\uC778\uD558\uC138\uC694"
+  approachPcEnglish: Press B to check the lock
+  panelVrKorean: "\uC190\uAC00\uB77D\uC73C\uB85C \uD654\uC0B4\uD45C\uB97C \uB20C\uB7EC
+    \uBC88\uD638\uB97C \uB9DE\uCD94\uC138\uC694\n\uC190\uC744 \uBA40\uB9AC \uB5BC\uBA74
+    \uB2EB\uD799\uB2C8\uB2E4"
+  panelVrEnglish: 'Tap the arrows to set the code
+
+    Move your hand away to close'
+  panelPcKorean: "\uB9C8\uC6B0\uC2A4\uB85C \uD654\uC0B4\uD45C\uB97C \uD074\uB9AD\uD558\uC138\uC694\nB
+    \uD0A4: \uB2EB\uAE30"
+  panelPcEnglish: 'Click the arrows with the mouse
+
+    B: close'
+  titleKorean: "\uBE44\uBC00\uBC88\uD638"
+  titleEnglish: CODE
+  openedKorean: "\uC5F4\uB838\uB2E4!"
+  openedEnglish: OPEN
 --- !u!1 &781168827
 GameObject:
   m_ObjectHideFlags: 0
@@ -8610,3 +8790,4 @@ SceneRoots:
   - {fileID: 300424997}
   - {fileID: 1441389987}
   - {fileID: 659317681}
+  - {fileID: 677142731}
