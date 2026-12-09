@@ -214,7 +214,8 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
         }
 
-        if (Mouse.current == null)
+        // 자물쇠 번호판이 열려 있으면 PC 클릭은 번호판 화살표를 누르는 데 씁니다.
+        if (Mouse.current == null || CombinationLockPuzzle.CapturesPcPointer)
             return;
 
         if (Mouse.current.leftButton.wasPressedThisFrame)

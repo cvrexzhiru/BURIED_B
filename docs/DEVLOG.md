@@ -1,5 +1,19 @@
 # 개발 로그
 
+## 2026-12-09 — 양철통 번호 자물쇠와 망치 넣기 (7·8단계 먼저 연결)
+
+- 상태: PC(XR Device Simulator)와 Meta XR Simulator(VR 경로)에서 처음부터 자물쇠 해제·망치 낙하까지 확인. [실기기 VR 검증 필요] [비밀번호 승인 필요]
+- 에셋: 팀원 브랜치 `dustjddl301`의 양철통(Hanging_RectTinCan)을 그대로 가져옴 — `Assets/_Project/Models/HangingRectTinCan/`(FBX·재질·텍스처), `Assets/_Project/Prefabs/Hanging_RectTinCan.prefab`, 열림 동작 `Assets/_Project/Scripts/HangingTinCanController.cs`(GUID 유지). 바닥 뚜껑이 열리고 자물쇠가 떨어지는 구조.
+- 배치(메뉴 `BURIED > 개발 씬 > 9. 양철통 자물쇠·망치 넣기 (6단계)`): 관 가운데에서 머리 쪽 0.2m, 왼쪽 위(뚜껑 바로 아래, 왼쪽 벽 2cm 안)에 매달고 자물쇠가 플레이어 쪽을 봄. 전체 0.88배, 몸체 높이 0.6배(관 높이 0.5m에 맞춤) → 약 0.31×0.25×0.32m, 통 아래와 관 바닥 사이 0.24m. 연결 사슬은 뚜껑 너머로 들어가 안에서는 안 보임. 망치(약 0.27m)는 통 안에 눕혀 넣고 처음에는 숨김(`HammerObjective.startAvailable` 끔, 안내는 `OnHammerRevealed`).
+- CombinationLockPuzzle(새 스크립트, 양철통 루트)
+  - 손(손목·손가락 끝)이 자물쇠 10cm 안이면 안내: VR "X/A 버튼을 눌러 자물쇠를 확인하세요"(가까운 손에 맞춰), PC "B 키를 눌러 자물쇠를 확인하세요".
+  - 버튼을 누르면 숫자 3자리 번호판(숫자마다 ▲▼). VR은 자물쇠 앞 8cm에 뜨고 검지 끝으로 누름(판 앞쪽에서 들어올 때만 눌림, 손가락 위치 점 표시, 누를 때 진동), 손을 40cm 넘게 1초 떼면 닫힘. PC는 시선 정면 0.42m에 뜨고 커서가 풀려 마우스로 클릭, B 키로 닫음(닫히면 커서 다시 잠금).
+  - 숫자가 비밀번호와 같아지면 "열렸다!" → 0.6초 뒤 번호판 닫힘 → 바닥 뚜껑 Collider 끔 → 자물쇠 떨어짐·걸쇠·뚜껑 열림(팀원 스크립트) → 다 열리면 망치 Reveal()로 떨어짐 → "망치로 관 뚜껑을 쳐서 부수세요".
+  - 비밀번호 기본 119(위급할 때 거는 번호). Inspector `Code`에서 바꿈. 6단계 단서(라이터로 비춰 보는 도형·숫자)에서 이 숫자로 이어지게 만들 예정.
+- 기존 코드 연결: LighterInteractionController(번호판이 PC 클릭을 쓰는 동안 쥐기 클릭 무시), PcSimulatorHandControls(번호판이 열려 있으면 클릭으로 커서를 다시 잠그지 않음), ControllerHandPoseBridge(자물쇠 근처에서는 시뮬레이터 A/X를 손 내리기에 쓰지 않음).
+- 검증: Meta XR Simulator — 손을 자물쇠에 대면 "X 버튼…" 안내, B(A/X)로 번호판, 검지로 1번 ▲·2번 ▲·3번 ▼ 눌러 119 → 열림 → 망치가 관 바닥(관 기준 높이 -0.235)에 떨어지고 자물쇠도 바닥으로 떨어짐. PC — "B 키…" 안내, 번호판 정면 표시, 마우스 클릭 3번으로 119 → 같은 결과. 두 경로 모두 Console 오류 0건.
+- 알게 된 점: Meta XR Simulator의 런타임 토글을 끄면 Windows 권한 확인 창("I'm ready")이 뜨며, 승인해야 실제로 꺼진다(취소하면 계속 켜짐). PC 테스트 때는 이 창을 승인해야 한다.
+
 ## 2026-12-09 — VR 잡기 판정 시점 수정, 머리 기준점·몸 기준 머리 범위, 시뮬레이터 손 조작
 
 - 상태: Meta XR Simulator(v207.1, Meta Quest 3 프로필)로 VR 경로를 시작 → 라이터·망치 잡기 → 관 파괴 → 탈출까지 확인. [실기기 VR 검증 필요]

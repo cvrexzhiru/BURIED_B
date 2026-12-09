@@ -574,6 +574,9 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
 
         device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
         device.TryGetFeatureValue(CommonUsages.primaryButton, out bool downButton);   // A/X
+        // 자물쇠 근처이거나 번호판이 열려 있으면 A/X는 자물쇠 버튼으로 쓰므로 손 내리기에 쓰지 않습니다.
+        if (CombinationLockPuzzle.SuppressSimulatorPrimaryButton)
+            downButton = false;
         device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool upButton);   // B/Y
         device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool stickClick);
 

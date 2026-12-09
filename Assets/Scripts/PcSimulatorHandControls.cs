@@ -1321,7 +1321,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         if (Cursor.lockState != CursorLockMode.Locked)
         {
-            if (Mouse.current.leftButton.wasPressedThisFrame)
+            // 자물쇠 번호판이 열려 있으면 마우스로 화살표를 누르므로 커서를 다시 잠그지 않습니다.
+            if (Mouse.current.leftButton.wasPressedThisFrame && !CombinationLockPuzzle.CapturesPcPointer)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
