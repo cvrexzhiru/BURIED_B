@@ -57,7 +57,7 @@ public static class BuriedTinCanSetup
                 "1) 양철통을 관 가운데쯤(조금 머리 쪽) 왼쪽 위에 매답니다. 자물쇠가 플레이어 쪽을 봅니다.\n" +
                 $"2) 크기: 전체 {CanScale}배, 몸체 높이 {BodyHeightScale}배(관 높이에 맞춤). 망치가 눕혀 들어갑니다.\n" +
                 "3) 망치를 통 안으로 옮기고, 처음에는 숨겨 둡니다(자물쇠가 풀려 뚜껑이 열리면 떨어짐).\n" +
-                "4) 번호 자물쇠(CombinationLockPuzzle, 비밀번호 119)를 붙이고 연결합니다. 안내 문구는 기본값으로 맞춥니다.\n\n" +
+                "4) 번호 자물쇠(CombinationLockPuzzle)를 붙이고 연결합니다. 안내 문구는 기본값으로 맞춥니다.\n\n" +
                 "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
                 "진행", "취소"))
             return;
@@ -188,7 +188,7 @@ public static class BuriedTinCanSetup
         if (puzzle == null)
         {
             puzzle = Undo.AddComponent<CombinationLockPuzzle>(root);
-            report.AppendLine("- CombinationLockPuzzle 추가 (비밀번호 119)");
+            report.AppendLine("- CombinationLockPuzzle 추가 (번호는 메뉴 10번 단서가 정함, 단서가 없으면 119)");
         }
 
         var serialized = new SerializedObject(puzzle);

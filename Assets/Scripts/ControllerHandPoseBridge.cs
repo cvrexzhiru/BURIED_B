@@ -573,12 +573,17 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
             return;
 
         device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
+        // 자물쇠 번호판이 열려 있으면 썸스틱은 번호를 바꾸는 데 쓰므로 손을 옮기지 않습니다.
+        if (CombinationLockPuzzle.SuppressSimulatorThumbstick)
+            stick = Vector2.zero;
         device.TryGetFeatureValue(CommonUsages.primaryButton, out bool downButton);   // A/X
         // 자물쇠 근처이거나 번호판이 열려 있으면 A/X는 자물쇠 버튼으로 쓰므로 손 내리기에 쓰지 않습니다.
         if (CombinationLockPuzzle.SuppressSimulatorPrimaryButton)
             downButton = false;
         device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool upButton);   // B/Y
         device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool stickClick);
+        if (CombinationLockPuzzle.SuppressSimulatorThumbstick)
+            stickClick = false;
 
         bool resetPressed = downButton && upButton;
         if (resetPressed)

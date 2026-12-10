@@ -9,9 +9,12 @@ using UnityEngine.XR;
 /// <summary>
 /// 양철통 번호 자물쇠 퍼즐입니다. 양철통(Hanging_RectTinCan) 루트에 붙입니다.
 /// 1) 손을 자물쇠에 대면 안내 문구가 나옵니다(VR: A/X 버튼, PC: B 키).
-/// 2) 버튼을 누르면 자물쇠 앞에 숫자 3자리 번호판이 나옵니다. 숫자마다 위·아래 화살표가 있습니다.
-///    VR은 검지 끝으로 화살표를 누르고, PC는 번호판이 열리면 커서가 풀려 마우스로 화살표를 클릭합니다.
+/// 2) 버튼을 누르면 숫자 3자리 번호판이 나옵니다. 숫자마다 위·아래 화살표가 있습니다.
+///    VR: 번호판은 가슴 앞(관 발쪽)에 뜨고, 손가락으로 화살표를 누르거나 썸스틱(좌우: 자리, 위아래: 숫자)으로 바꿉니다.
+///        A/X 버튼으로 닫습니다.
+///    PC: 번호판이 열리면 커서가 풀려 마우스로 화살표를 클릭합니다. B 키로 닫습니다.
 /// 3) 숫자가 비밀번호와 같아지면 자물쇠가 풀리고 바닥 뚜껑이 열린 뒤 안에 든 망치가 떨어집니다.
+/// 비밀번호는 codeSource(ShapeCodeClues)가 있으면 판마다 새로 만든 번호를 씁니다.
 /// 판정은 손 보정(ControllerHandPoseBridge 32000)·쥐기(34000) 뒤에 하도록 LateUpdate에서 합니다.
 /// </summary>
 [DefaultExecutionOrder(34500)]
@@ -37,7 +40,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField] private ScreenFader screenFader;
 
     [Header("비밀번호")]
-    [Tooltip("세 자리 숫자. 기본 119(위급할 때 거는 번호 — 산 채로 묻힌 사람이 가장 먼저 떠올릴 숫자).")]
+    [Tooltip("판마다 무작위 번호를 만드는 관 안 단서. 있으면 아래 code 대신 이 번호를 씁니다.")]
+    [SerializeField] private ShapeCodeClues codeSource;
+    [Tooltip("단서가 없을 때 쓰는 세 자리 숫자.")]
     [SerializeField] private string code = "119";
     [Tooltip("번호판을 처음 열었을 때 숫자")]
     [SerializeField] private string startDigits = "000";
@@ -47,30 +52,42 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField, Range(0.03f, 0.3f)] private float approachDistance = 0.1f;
 
     [Header("번호판")]
-    [Tooltip("자물쇠에서 플레이어 쪽으로 번호판을 띄우는 거리(m)")]
-    [SerializeField, Range(0f, 0.3f)] private float panelTowardViewer = 0.08f;
-    [Tooltip("시선 기준 위(+)로 번호판을 올리는 거리(m)")]
-    [SerializeField, Range(-0.2f, 0.2f)] private float panelUpOffset = 0.02f;
+    [Tooltip("VR: 머리에서 관 발쪽으로 번호판을 띄우는 거리(m). 누운 자세에서 가슴 앞입니다.")]
+    [SerializeField, Range(0.15f, 0.6f)] private float vrPanelForward = 0.32f;
+    [Tooltip("VR: 눈높이에서 관 바닥 쪽으로 내리는 거리(m)")]
+    [SerializeField, Range(-0.1f, 0.2f)] private float vrPanelDown = 0.07f;
+    [Tooltip("VR: 번호판이 관 벽·뚜껑에서 떨어져 있어야 하는 여유(m)")]
+    [SerializeField, Range(0f, 0.1f)] private float vrPanelWallMargin = 0.04f;
     [Tooltip("PC: 번호판을 시선 정면 이 거리(m)에 띄웁니다.")]
     [SerializeField, Range(0.2f, 1f)] private float pcPanelDistance = 0.42f;
-    [Tooltip("손가락 끝이 번호판 면에서 이 거리(m) 안으로 들어오면 눌린 것으로 봅니다.")]
-    [SerializeField, Range(0.005f, 0.05f)] private float pokeDepth = 0.02f;
+    [Tooltip("손가락이 판 앞 이 거리(m)보다 멀리 있다가 들어와야 누를 준비가 됩니다.")]
+    [SerializeField, Range(0.01f, 0.06f)] private float pokeArmDistance = 0.025f;
+    [Tooltip("손가락 끝이 판 앞 이 거리(m) 안으로 들어오면 눌린 것으로 봅니다.")]
+    [SerializeField, Range(0f, 0.03f)] private float pokeTouchDistance = 0.012f;
+    [Tooltip("판을 뚫고 이 깊이(m)까지 들어가도 누른 것으로 봅니다(빠르게 찔러도 놓치지 않게).")]
+    [SerializeField, Range(0.02f, 0.15f)] private float pokeThroughDepth = 0.08f;
+    [Tooltip("화살표 둘레로 이만큼(m) 더 넓게 눌린 것으로 봅니다.")]
+    [SerializeField, Range(0f, 0.03f)] private float pokeMargin = 0.015f;
     [Tooltip("같은 손으로 다시 누를 수 있기까지의 시간(초)")]
     [SerializeField, Range(0.05f, 1f)] private float pokeCooldown = 0.25f;
     [Tooltip("번호가 맞은 뒤 번호판이 닫히고 통이 열리기까지 기다리는 시간(초)")]
     [SerializeField, Range(0f, 2f)] private float unlockDelay = 0.6f;
-    [Tooltip("VR: 두 손이 번호판에서 이 거리(m)보다 1초 넘게 멀어지면 번호판을 닫습니다.")]
-    [SerializeField, Range(0.15f, 1f)] private float closeDistance = 0.4f;
+    [Tooltip("VR 썸스틱: 이 값보다 기울이면 입력으로 봅니다.")]
+    [SerializeField, Range(0.3f, 0.9f)] private float stickThreshold = 0.6f;
+    [Tooltip("VR 썸스틱: 위아래로 계속 기울이고 있을 때 처음 반복까지(초)")]
+    [SerializeField, Range(0.1f, 1f)] private float stickRepeatDelay = 0.35f;
+    [Tooltip("VR 썸스틱: 그 뒤 반복 간격(초)")]
+    [SerializeField, Range(0.05f, 0.5f)] private float stickRepeatInterval = 0.15f;
     [Tooltip("누를 때 컨트롤러 진동 세기(0이면 끔)")]
-    [SerializeField, Range(0f, 1f)] private float hapticAmplitude = 0.3f;
+    [SerializeField, Range(0f, 1f)] private float hapticAmplitude = 0.5f;
 
     [Header("문구 ({0}은 버튼 이름)")]
     [SerializeField, TextArea] private string approachVrKorean = "{0} 버튼을 눌러 자물쇠를 확인하세요";
     [SerializeField, TextArea] private string approachVrEnglish = "Press {0} to check the lock";
     [SerializeField, TextArea] private string approachPcKorean = "B 키를 눌러 자물쇠를 확인하세요";
     [SerializeField, TextArea] private string approachPcEnglish = "Press B to check the lock";
-    [SerializeField, TextArea] private string panelVrKorean = "손가락으로 화살표를 눌러 번호를 맞추세요\n손을 멀리 떼면 닫힙니다";
-    [SerializeField, TextArea] private string panelVrEnglish = "Tap the arrows to set the code\nMove your hand away to close";
+    [SerializeField, TextArea] private string panelVrKorean = "손가락으로 ▲▼를 누르거나 썸스틱으로 바꾸세요\nA/X 버튼: 닫기";
+    [SerializeField, TextArea] private string panelVrEnglish = "Tap ▲▼ or use the thumbstick\nA/X: close";
     [SerializeField, TextArea] private string panelPcKorean = "마우스로 화살표를 클릭하세요\nB 키: 닫기";
     [SerializeField, TextArea] private string panelPcEnglish = "Click the arrows with the mouse\nB: close";
     [SerializeField] private string titleKorean = "비밀번호";
@@ -84,19 +101,22 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     /// <summary>손이 자물쇠 근처거나 번호판이 열려 있어, 시뮬레이터 손 조작이 A/X 버튼을 쓰면 안 되는 상태입니다.</summary>
     public static bool SuppressSimulatorPrimaryButton { get; private set; }
 
+    /// <summary>VR 번호판이 열려 썸스틱을 번호 바꾸기에 쓰는 중입니다(시뮬레이터 손 조작이 썸스틱을 쓰면 안 됨).</summary>
+    public static bool SuppressSimulatorThumbstick { get; private set; }
+
     public event Action Unlocked;
     public bool IsUnlocked => state == PuzzleState.Unlocked || state == PuzzleState.Unlocking;
 
     // 번호판 배치(px, 1000px ≈ 1m)
-    private static readonly Vector2 PanelSize = new Vector2(250f, 250f);
-    private static readonly float[] ColumnX = { -72f, 0f, 72f };
-    private static readonly Vector2 ArrowSize = new Vector2(56f, 38f);
-    private static readonly Vector2 DigitSize = new Vector2(56f, 58f);
-    private const float TitleY = 104f;
-    private const float ArrowUpY = 62f;
+    private static readonly Vector2 PanelSize = new Vector2(290f, 300f);
+    private static readonly float[] ColumnX = { -85f, 0f, 85f };
+    private static readonly Vector2 ArrowSize = new Vector2(72f, 50f);
+    private static readonly Vector2 DigitSize = new Vector2(72f, 64f);
+    private const float TitleY = 126f;
+    private const float ArrowUpY = 72f;
     private const float DigitY = 10f;
-    private const float ArrowDownY = -42f;
-    private const float HelpY = -94f;
+    private const float ArrowDownY = -52f;
+    private const float HelpY = -114f;
     private const float FingerCursorSize = 12f;
 
     private static readonly Color PanelColor = new Color(0.06f, 0.06f, 0.07f, 0.88f);
@@ -104,6 +124,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private static readonly Color ArrowHoverColor = new Color(0.55f, 0.56f, 0.6f, 1f);
     private static readonly Color ArrowPressColor = new Color(0.95f, 0.8f, 0.4f, 1f);
     private static readonly Color DigitBackColor = new Color(0.14f, 0.15f, 0.17f, 1f);
+    private static readonly Color DigitSelectedColor = new Color(0.36f, 0.3f, 0.16f, 1f);
     private static readonly Color TextColor = new Color(0.92f, 0.9f, 0.84f, 1f);
     private static readonly Color OpenedColor = new Color(0.45f, 0.95f, 0.55f, 1f);
 
@@ -113,6 +134,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         internal int delta;
         internal Vector2 center;
         internal Image image;
+        internal Text label;
         internal float flashUntil;
     }
 
@@ -122,6 +144,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         internal Transform wrist;
         internal readonly List<Transform> points = new List<Transform>();
         internal Transform indexTip;
+        internal readonly List<Transform> pokePoints = new List<Transform>();
         internal bool armed;
         internal float nextPokeTime;
         internal bool resolved;
@@ -139,16 +162,22 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private float nextPokeDiagnosticTime;
 #endif
     private readonly Text[] digitTexts = new Text[3];
+    private readonly Image[] digitBacks = new Image[3];
+    private int selectedColumn;
+    private int stickDirection;
+    private float nextStickRepeat;
+    private bool stickHorizontalHeld;
     private readonly List<ArrowButton> arrows = new List<ArrowButton>();
     private GameObject reticle;
 
     private InputAction leftPrimary;
     private InputAction rightPrimary;
     private InputAction keyboardKey;
+    private InputAction leftStick;
+    private InputAction rightStick;
 
     private bool fingerCursorPlaced;
     private bool pcCursorReleased;
-    private float handsAwayTime;
     private readonly HandProbe leftProbe = new HandProbe { node = XRNode.LeftHand };
     private readonly HandProbe rightProbe = new HandProbe { node = XRNode.RightHand };
 
@@ -164,14 +193,27 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         Array.Copy(start, digits, 3);
     }
 
+    private void Start()
+    {
+        // 단서가 Awake에서 번호를 만들어 두므로 Start에서 받아 옵니다.
+        if (codeSource != null)
+            answer = ParseDigits(codeSource.Code, answer);
+    }
+
     private void OnEnable()
     {
         leftPrimary = new InputAction("LockLeftPrimary", InputActionType.Button, "<XRController>{LeftHand}/primaryButton");
         rightPrimary = new InputAction("LockRightPrimary", InputActionType.Button, "<XRController>{RightHand}/primaryButton");
         keyboardKey = new InputAction("LockKeyboard", InputActionType.Button, "<Keyboard>/b");
+        leftStick = new InputAction("LockLeftStick", InputActionType.Value, "<XRController>{LeftHand}/primary2DAxis");
+        rightStick = new InputAction("LockRightStick", InputActionType.Value, "<XRController>{RightHand}/primary2DAxis");
         leftPrimary.Enable();
         rightPrimary.Enable();
         keyboardKey.Enable();
+        leftStick.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
+        rightStick.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
+        leftStick.Enable();
+        rightStick.Enable();
 
         if (tinCan != null)
             tinCan.onUnlockedAndOpened.AddListener(OnCanOpened);
@@ -184,7 +226,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         leftPrimary?.Dispose();
         rightPrimary?.Dispose();
         keyboardKey?.Dispose();
-        leftPrimary = rightPrimary = keyboardKey = null;
+        leftStick?.Dispose();
+        rightStick?.Dispose();
+        leftPrimary = rightPrimary = keyboardKey = leftStick = rightStick = null;
 
         if (tinCan != null)
             tinCan.onUnlockedAndOpened.RemoveListener(OnCanOpened);
@@ -193,6 +237,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
 
         CapturesPcPointer = false;
         SuppressSimulatorPrimaryButton = false;
+        SuppressSimulatorThumbstick = false;
     }
 
     private void OnDestroy()
@@ -224,8 +269,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         bool rightPressed = rightPrimary != null && rightPrimary.WasPressedThisFrame();
         bool keyPressed = !xr && keyboardKey != null && keyboardKey.WasPressedThisFrame() && Application.isFocused;
 
-        // 번호판을 여는 순간에만 A/X를 자물쇠가 씁니다. 번호판이 열린 뒤에는 시뮬레이터 손 내리기에 써도 됩니다.
-        SuppressSimulatorPrimaryButton = state == PuzzleState.Locked && (leftNear || rightNear);
+        // A/X는 번호판을 열고 닫는 데 씁니다. 그동안 시뮬레이터 손 조작이 같은 버튼을 쓰지 않게 막습니다.
+        SuppressSimulatorPrimaryButton = (state == PuzzleState.Locked && (leftNear || rightNear)) || state == PuzzleState.PanelOpen;
+        SuppressSimulatorThumbstick = state == PuzzleState.PanelOpen && xr;
         CapturesPcPointer = state == PuzzleState.PanelOpen && !xr;
 
         switch (state)
@@ -249,16 +295,10 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
                 break;
 
             case PuzzleState.PanelOpen:
-                // PC는 B 키로 닫고, VR은 손을 번호판에서 멀리 떼면 닫힙니다(A/X는 손가락 누르기와 헷갈리지 않게 쓰지 않음).
-                if (!xr && (leftPressed || rightPressed || keyPressed))
+                // PC는 B 키, VR은 A/X 버튼으로 닫습니다.
+                if (leftPressed || rightPressed || keyPressed)
                 {
-                    ClosePanel("B 키로 닫음");
-                    break;
-                }
-
-                if (xr && UpdateHandsAway())
-                {
-                    ClosePanel("손을 뗌");
+                    ClosePanel(xr ? "A/X 버튼으로 닫음" : "B 키로 닫음");
                     break;
                 }
 
@@ -279,6 +319,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         probe.resolved = true;
         probe.wrist = wrist;
         probe.points.Clear();
+        probe.pokePoints.Clear();
         probe.indexTip = null;
         if (wrist == null)
             return;
@@ -295,6 +336,14 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
                 probe.points.Add(mid);
             if (finger == "Index")
                 probe.indexTip = tip != null ? tip : mid;
+            if (finger == "Index" || finger == "Middle")
+            {
+                // 검지가 방아쇠에 걸려 굽어 있어도 누를 수 있게 검지·중지 끝과 중간 마디를 모두 씁니다.
+                if (tip != null)
+                    probe.pokePoints.Add(tip);
+                if (mid != null)
+                    probe.pokePoints.Add(mid);
+            }
         }
     }
 
@@ -328,23 +377,26 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     {
         EnsurePanel();
         Camera cam = ViewCamera;
-        Vector3 lockPosition = padlockCollider != null ? padlockCollider.bounds.center : transform.position;
-        Vector3 up = cam != null ? cam.transform.up : Vector3.up;
-        Vector3 toViewer = cam != null ? (cam.transform.position - lockPosition).normalized : -transform.forward;
-        Vector3 position = lockPosition + toViewer * panelTowardViewer + up * panelUpOffset;
-        Vector3 facing = cam != null ? position - cam.transform.position : -toViewer;
+        Vector3 position;
+        Quaternion rotation;
         if (!xr && cam != null)
         {
             // PC: 시점은 마우스를 풀면 돌릴 수 없으므로 작은 창처럼 시선 정면에 띄웁니다.
             position = cam.transform.position + cam.transform.forward * pcPanelDistance;
-            facing = cam.transform.forward;
+            rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+        }
+        else
+        {
+            PlaceVrPanel(cam, out position, out rotation);
         }
 
-        panel.Root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(facing, up));
+        panel.Root.transform.SetPositionAndRotation(position, rotation);
         panel.SetVisible(true);
         state = PuzzleState.PanelOpen;
         leftProbe.armed = rightProbe.armed = false; // 손가락이 판 앞쪽에서 들어와야 눌립니다.
-        handsAwayTime = 0f;
+        selectedColumn = 0;
+        stickDirection = 0;
+        stickHorizontalHeld = true; // 여는 순간 기울어 있던 썸스틱은 한 번 놓은 뒤부터 씁니다.
         RefreshDigits();
         titleText.text = UiTextSettings.Pick(textSettings, titleKorean, titleEnglish);
         titleText.color = TextColor;
@@ -363,6 +415,44 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
             pcCursorReleased = true;
         }
         Debug.Log($"[자물쇠] 번호판을 열었습니다({(xr ? "VR" : "PC")}). 현재 {DigitsString()}", this);
+    }
+
+    /// <summary>
+    /// VR: 플레이어 가슴 앞(머리에서 관 발쪽)에 번호판을 띄웁니다. 관 안쪽에 들어오게 자르고,
+    /// 판은 눈을 바라보며 위쪽은 시점의 위쪽에 맞춥니다.
+    /// </summary>
+    private void PlaceVrPanel(Camera cam, out Vector3 position, out Quaternion rotation)
+    {
+        BoxCollider area = handSource != null ? handSource.PlayArea : null;
+        Transform areaTransform = area != null ? area.transform : null;
+        Vector3 head = cam != null ? cam.transform.position : transform.position;
+        Vector3 feet = areaTransform != null ? areaTransform.forward : Vector3.forward;
+        Vector3 coffinUp = areaTransform != null ? areaTransform.up : Vector3.up;
+        position = head + feet * vrPanelForward - coffinUp * vrPanelDown;
+
+        if (area != null)
+        {
+            Vector3 local = areaTransform.InverseTransformPoint(position) - area.center;
+            Vector3 scale = areaTransform.lossyScale;
+            Vector3 half = area.size * 0.5f;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                float margin = Mathf.Abs(scale[axis]) > 1e-4f ? vrPanelWallMargin / Mathf.Abs(scale[axis]) : 0f;
+                float limit = Mathf.Max(0f, half[axis] - margin);
+                local[axis] = Mathf.Clamp(local[axis], -limit, limit);
+            }
+
+            position = areaTransform.TransformPoint(local + area.center);
+        }
+
+        Vector3 facing = position - head;
+        if (facing.sqrMagnitude < 1e-6f)
+            facing = feet;
+        // 판 위쪽은 시점의 위쪽에 맞춥니다(고개를 기울여도 똑바로 읽힘).
+        Vector3 panelUp = Vector3.ProjectOnPlane(cam != null ? cam.transform.up : coffinUp, facing.normalized);
+        if (panelUp.sqrMagnitude < 1e-6f)
+            panelUp = Vector3.ProjectOnPlane(coffinUp, facing.normalized);
+        rotation = Quaternion.LookRotation(facing.normalized, panelUp.normalized);
     }
 
     private void ClosePanel(string reason)
@@ -391,6 +481,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         {
             hovered = UpdatePoke(leftProbe) ?? hovered;
             hovered = UpdatePoke(rightProbe) ?? hovered;
+            UpdateThumbstick();
+            if (state != PuzzleState.PanelOpen)
+                return;
         }
         else
         {
@@ -403,26 +496,135 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         float now = Time.unscaledTime;
         foreach (ArrowButton arrow in arrows)
         {
-            Color color = arrow.flashUntil > now ? ArrowPressColor : arrow == hovered ? ArrowHoverColor : ArrowColor;
+            bool flashing = arrow.flashUntil > now;
+            Color color = flashing ? ArrowPressColor : arrow == hovered ? ArrowHoverColor : ArrowColor;
             arrow.image.color = color;
+            // 눌린 화살표는 잠깐 작아져 눌린 느낌을 줍니다.
+            Vector3 scale = flashing ? Vector3.one * 0.88f : Vector3.one;
+            arrow.image.rectTransform.localScale = scale;
+            if (arrow.label != null)
+                arrow.label.rectTransform.localScale = scale;
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (digitBacks[i] != null)
+                digitBacks[i].color = xr && i == selectedColumn ? DigitSelectedColor : DigitBackColor;
         }
     }
 
-    /// <summary>검지 끝이 화살표 위에서 번호판 면에 닿으면 누릅니다. 손가락이 위에 떠 있으면 강조만 합니다.</summary>
+    /// <summary>VR 썸스틱: 좌우로 자리를 고르고, 위아래로 숫자를 바꿉니다(계속 기울이면 반복).</summary>
+    private void UpdateThumbstick()
+    {
+        Vector2 left = leftStick != null ? leftStick.ReadValue<Vector2>() : Vector2.zero;
+        Vector2 right = rightStick != null ? rightStick.ReadValue<Vector2>() : Vector2.zero;
+        Vector2 stick = left.sqrMagnitude >= right.sqrMagnitude ? left : right;
+        XRNode node = left.sqrMagnitude >= right.sqrMagnitude ? XRNode.LeftHand : XRNode.RightHand;
+
+        bool horizontal = Mathf.Abs(stick.x) > stickThreshold && Mathf.Abs(stick.x) > Mathf.Abs(stick.y);
+        bool vertical = Mathf.Abs(stick.y) > stickThreshold && Mathf.Abs(stick.y) >= Mathf.Abs(stick.x);
+        bool released = stick.magnitude < stickThreshold * 0.6f;
+
+        if (horizontal)
+        {
+            if (!stickHorizontalHeld)
+            {
+                selectedColumn = Mathf.Clamp(selectedColumn + (stick.x > 0f ? 1 : -1), 0, 2);
+                stickHorizontalHeld = true;
+                Haptic(node, 0.25f);
+            }
+        }
+        else if (released)
+        {
+            stickHorizontalHeld = false;
+        }
+
+        int direction = vertical && !stickHorizontalHeld ? (stick.y > 0f ? 1 : -1) : 0;
+        float now = Time.unscaledTime;
+        if (direction == 0)
+        {
+            stickDirection = 0;
+            return;
+        }
+
+        if (direction != stickDirection)
+        {
+            stickDirection = direction;
+            nextStickRepeat = now + stickRepeatDelay;
+            PressColumn(selectedColumn, direction, node);
+        }
+        else if (now >= nextStickRepeat)
+        {
+            nextStickRepeat = now + stickRepeatInterval;
+            PressColumn(selectedColumn, direction, node);
+        }
+    }
+
+    private void PressColumn(int column, int delta, XRNode node)
+    {
+        foreach (ArrowButton arrow in arrows)
+        {
+            if (arrow.column == column && arrow.delta == delta)
+            {
+                Press(arrow);
+                Haptic(node);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 손가락(검지·중지 끝과 중간 마디) 가운데 화살표 위에서 판에 가장 깊이 들어간 점으로 누름을 판정합니다.
+    /// 판 앞쪽 pokeArmDistance 밖에서 들어와 판 앞 pokeTouchDistance 안(판 뒤 pokeThroughDepth까지)에 닿으면 한 번 눌립니다.
+    /// </summary>
     private ArrowButton UpdatePoke(HandProbe probe)
     {
-        if (probe.indexTip == null || panel == null)
+        if (probe.pokePoints.Count == 0 || panel == null)
             return null;
 
-        Vector3 local = panel.Root.transform.InverseTransformPoint(probe.indexTip.position); // px, z는 판 앞(-)/뒤(+)
-        ArrowButton target = HitArrow(new Vector2(local.x, local.y), 8f);
-        float depthPx = pokeDepth * 1000f;
-        bool touching = target != null && local.z >= -depthPx && local.z < depthPx * 2.5f;
+        Transform root = panel.Root.transform;
+        float armPx = pokeArmDistance * 1000f;
+        float touchPx = pokeTouchDistance * 1000f;
+        float throughPx = pokeThroughDepth * 1000f;
+        float marginPx = pokeMargin * 1000f;
 
-        // 손가락이 판 앞쪽(누름 깊이 밖)에 있으면 누를 준비가 됩니다. 판 뒤에서 빠져나올 때는 눌리지 않습니다.
-        if (local.z < -depthPx)
+        ArrowButton target = null;
+        Vector3 best = Vector3.zero;
+        float bestDepth = float.NegativeInfinity;
+        float frontMost = float.PositiveInfinity;
+        Vector3 cursorPoint = Vector3.zero;
+        bool cursorFound = false;
+        foreach (Transform point in probe.pokePoints)
+        {
+            if (point == null)
+                continue;
+            Vector3 local = root.InverseTransformPoint(point.position); // px, z는 판 앞(-)/뒤(+)
+            bool overPanel = Mathf.Abs(local.x) <= PanelSize.x * 0.5f && Mathf.Abs(local.y) <= PanelSize.y * 0.5f;
+            if (overPanel)
+                frontMost = Mathf.Min(frontMost, local.z);
+            if (overPanel && local.z <= throughPx && (!cursorFound || local.z > cursorPoint.z))
+            {
+                cursorPoint = local;
+                cursorFound = true;
+            }
+
+            if (local.z > throughPx)
+                continue;
+            ArrowButton hit = HitArrow(new Vector2(local.x, local.y), marginPx);
+            if (hit != null && local.z > bestDepth)
+            {
+                bestDepth = local.z;
+                best = local;
+                target = hit;
+            }
+        }
+
+        // 판 위에 있는 손가락 점이 모두 판 앞 armPx보다 멀리 있으면 누를 준비가 됩니다.
+        // 판 위에 손가락이 없으면(옆으로 빠졌다 들어오면) 역시 준비 상태로 둡니다.
+        if (frontMost < -armPx || float.IsPositiveInfinity(frontMost))
             probe.armed = true;
 
+        bool touching = target != null && bestDepth >= -touchPx;
         if (touching && probe.armed && Time.unscaledTime >= probe.nextPokeTime)
         {
             Press(target);
@@ -432,38 +634,26 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         }
 
         // 손가락이 판 앞 12cm 안에 있으면 판 위에 손가락이 닿을 자리를 점으로 보여 줍니다.
-        bool near = local.z > -depthPx * 6f && local.z < depthPx * 2.5f &&
-                    Mathf.Abs(local.x) <= PanelSize.x * 0.5f && Mathf.Abs(local.y) <= PanelSize.y * 0.5f;
+        bool near = cursorFound && cursorPoint.z > -120f;
         if (near && fingerCursor != null && !fingerCursorPlaced)
         {
-            fingerCursor.rectTransform.anchoredPosition = new Vector2(local.x, local.y);
+            fingerCursor.rectTransform.anchoredPosition = new Vector2(cursorPoint.x, cursorPoint.y);
             fingerCursor.color = touching ? ArrowPressColor : new Color(1f, 1f, 1f, 0.85f);
             fingerCursorPlaced = true;
         }
 
 #if UNITY_EDITOR
-        if (Time.unscaledTime >= nextPokeDiagnosticTime)
+        if (Time.unscaledTime >= nextPokeDiagnosticTime && cursorFound)
         {
             nextPokeDiagnosticTime = Time.unscaledTime + 1f;
-            Debug.Log($"[자물쇠 진단] {probe.node} 검지 끝: 번호판 기준 좌우 {local.x * 0.1f:F1}cm, 위아래 {local.y * 0.1f:F1}cm, " +
-                      $"앞(-)/뒤(+) {local.z * 0.1f:F1}cm, 화살표={(target != null ? $"{target.column + 1}번 {(target.delta > 0 ? "▲" : "▼")}" : "없음")}", this);
+            Vector3 shown = target != null ? best : cursorPoint;
+            Debug.Log($"[자물쇠 진단] {probe.node} 손가락: 번호판 기준 좌우 {shown.x * 0.1f:F1}cm, 위아래 {shown.y * 0.1f:F1}cm, " +
+                      $"앞(-)/뒤(+) {shown.z * 0.1f:F1}cm, 준비={probe.armed}, " +
+                      $"화살표={(target != null ? $"{target.column + 1}번 {(target.delta > 0 ? "▲" : "▼")}" : "없음")}", this);
         }
 #endif
 
-        return near && target != null ? target : null;
-    }
-
-    /// <summary>VR: 두 손 검지 끝이 모두 번호판에서 closeDistance보다 멀리 1초 이상 있으면 true.</summary>
-    private bool UpdateHandsAway()
-    {
-        if (panel == null)
-            return false;
-
-        Vector3 center = panel.Root.transform.position;
-        bool leftFar = leftProbe.indexTip == null || Vector3.Distance(leftProbe.indexTip.position, center) > closeDistance;
-        bool rightFar = rightProbe.indexTip == null || Vector3.Distance(rightProbe.indexTip.position, center) > closeDistance;
-        handsAwayTime = leftFar && rightFar ? handsAwayTime + Time.unscaledDeltaTime : 0f;
-        return handsAwayTime >= 1f;
+        return target != null && bestDepth > -120f ? target : null;
     }
 
     /// <summary>PC: 커서가 잠겨 있으면 화면 가운데, 아니면 마우스 위치로 번호판을 가리키고 왼쪽 클릭으로 누릅니다.</summary>
@@ -507,6 +697,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
             return;
 
         digits[arrow.column] = (digits[arrow.column] + arrow.delta + 10) % 10;
+        selectedColumn = arrow.column;
         arrow.flashUntil = Time.unscaledTime + 0.15f;
         RefreshDigits();
         Debug.Log($"[자물쇠] {arrow.column + 1}번째 숫자 {(arrow.delta > 0 ? "▲" : "▼")} → {DigitsString()}", this);
@@ -520,6 +711,12 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         state = PuzzleState.Unlocking;
         CapturesPcPointer = false;
         SuppressSimulatorPrimaryButton = false;
+        SuppressSimulatorThumbstick = false;
+        foreach (Image back in digitBacks)
+        {
+            if (back != null)
+                back.color = DigitBackColor;
+        }
         titleText.text = UiTextSettings.Pick(textSettings, openedKorean, openedEnglish);
         titleText.color = OpenedColor;
         foreach (Text t in digitTexts)
@@ -578,18 +775,18 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         Font font = UiTextSettings.FontOf(textSettings);
         panel = new WorldTextPanel("CombinationLockPanel", font, PanelSize);
         AddImage("Background", Vector2.zero, PanelSize, PanelColor);
-        titleText = AddLabel("Title", new Vector2(0f, TitleY), new Vector2(PanelSize.x, 30f), 22, font);
+        titleText = AddLabel("Title", new Vector2(0f, TitleY), new Vector2(PanelSize.x, 30f), 24, font);
 
         for (int column = 0; column < 3; column++)
         {
             float x = ColumnX[column];
-            AddImage($"DigitBack{column}", new Vector2(x, DigitY), DigitSize, DigitBackColor);
-            digitTexts[column] = AddLabel($"Digit{column}", new Vector2(x, DigitY), DigitSize, 40, font);
+            digitBacks[column] = AddImage($"DigitBack{column}", new Vector2(x, DigitY), DigitSize, DigitBackColor);
+            digitTexts[column] = AddLabel($"Digit{column}", new Vector2(x, DigitY), DigitSize, 46, font);
             arrows.Add(CreateArrow(column, +1, new Vector2(x, ArrowUpY), font));
             arrows.Add(CreateArrow(column, -1, new Vector2(x, ArrowDownY), font));
         }
 
-        helpText = AddLabel("Help", new Vector2(0f, HelpY), new Vector2(PanelSize.x - 10f, 44f), 14, font);
+        helpText = AddLabel("Help", new Vector2(0f, HelpY), new Vector2(PanelSize.x - 10f, 50f), 15, font);
         helpText.lineSpacing = 1.05f;
         fingerCursor = AddImage("FingerCursor", Vector2.zero, new Vector2(FingerCursorSize, FingerCursorSize), Color.white);
         fingerCursor.gameObject.SetActive(false);
@@ -599,9 +796,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private ArrowButton CreateArrow(int column, int delta, Vector2 center, Font font)
     {
         Image image = AddImage($"Arrow{column}{(delta > 0 ? "Up" : "Down")}", center, ArrowSize, ArrowColor);
-        Text label = AddLabel($"ArrowLabel{column}", center, ArrowSize, 22, font);
+        Text label = AddLabel($"ArrowLabel{column}", center, ArrowSize, 28, font);
         label.text = delta > 0 ? "▲" : "▼";
-        return new ArrowButton { column = column, delta = delta, center = center, image = image };
+        return new ArrowButton { column = column, delta = delta, center = center, image = image, label = label };
     }
 
     private Image AddImage(string objectName, Vector2 center, Vector2 size, Color color)
@@ -719,13 +916,13 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
 
     private string DigitsString() => $"{digits[0]}{digits[1]}{digits[2]}";
 
-    private void Haptic(XRNode node)
+    private void Haptic(XRNode node, float amplitudeScale = 1f)
     {
         if (hapticAmplitude <= 0f)
             return;
         UnityEngine.XR.InputDevice device = InputDevices.GetDeviceAtXRNode(node);
         if (device.isValid)
-            device.SendHapticImpulse(0u, hapticAmplitude, 0.05f);
+            device.SendHapticImpulse(0u, hapticAmplitude * amplitudeScale, 0.08f);
     }
 
     private static bool IsXrActive()
