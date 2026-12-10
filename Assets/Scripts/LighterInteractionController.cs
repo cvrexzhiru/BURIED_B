@@ -111,6 +111,25 @@ public sealed class LighterInteractionController : MonoBehaviour
         heldPoseOverrideOffset = worldOffset;
     }
 
+    /// <summary>
+    /// 쥔 손을 따라가는 기본 자세(추가 자세를 더하기 전)입니다. 다른 컴포넌트가 원하는 자세와의 차이를
+    /// SetHeldPoseOverride로 넘길 때 씁니다(예: VR 망치를 손에 맞춰 쥐기).
+    /// </summary>
+    internal bool TryGetHeldBasePose(out Vector3 position, out Quaternion rotation)
+    {
+        Transform anchor = holdingHand != null ? holdingHand.MotionAnchor : null;
+        if (anchor == null)
+        {
+            position = transform.position;
+            rotation = transform.rotation;
+            return false;
+        }
+
+        position = anchor.TransformPoint(holdingHandLocalPosition) + heldLiftWorld;
+        rotation = anchor.rotation * holdingHandLocalRotation;
+        return true;
+    }
+
     internal void ClearHeldPoseOverride()
     {
         heldPoseOverrideActive = false;

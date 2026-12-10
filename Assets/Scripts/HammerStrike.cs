@@ -34,6 +34,8 @@ public sealed class HammerStrike : MonoBehaviour
     [SerializeField] private Vector3 presetSpeeds = new Vector3(0.5f, 0.8f, 1.4f);
     [Tooltip("관 천장에서 아래로 이 깊이(m)까지를 타격 영역으로 봅니다. 깊을수록 뚜껑에 덜 붙여도 인정됩니다.")]
     [SerializeField, Range(0.02f, 0.2f)] private float hitZoneDepth = 0.12f;
+    [Tooltip("VR에서 쓰는 타격 영역 깊이(m). VR은 머리가 뚜껑에 실제로 막히므로(HammerSwingVr) 얕게 두어 닿는 순간에 인정합니다.")]
+    [SerializeField, Range(0.01f, 0.2f)] private float vrHitZoneDepth = 0.05f;
     [Tooltip("타격 후 머리가 영역 아래로 이만큼(m) 더 내려가면 다음 타격을 받습니다.")]
     [SerializeField, Range(0f, 0.1f)] private float rearmDistance = 0.03f;
     [Tooltip("타격 후 머리가 친 높이에서 이만큼(m) 내려오기만 해도 다음 타격을 받습니다. 뚜껑 가까이에서 짧게 연달아 칠 때 씁니다.")]
@@ -109,14 +111,15 @@ public sealed class HammerStrike : MonoBehaviour
         previousHeight = height;
         hasPrevious = true;
 
-        bool inZone = height >= ceiling - hitZoneDepth;
+        float zoneDepth = HammerSwingVr.IsXrActive() ? vrHitZoneDepth : hitZoneDepth;
+        bool inZone = height >= ceiling - zoneDepth;
         if (inZone && armed)
         {
             float peak = PeakUpwardSpeed();
             if (peak >= RequiredSpeed && TryLandStrike(peak, "휘두름"))
                 lastHitHeight = height;
         }
-        else if (!armed && (height < ceiling - hitZoneDepth - rearmDistance || height < lastHitHeight - rearmDrop))
+        else if (!armed && (height < ceiling - zoneDepth - rearmDistance || height < lastHitHeight - rearmDrop))
         {
             armed = true;
         }
