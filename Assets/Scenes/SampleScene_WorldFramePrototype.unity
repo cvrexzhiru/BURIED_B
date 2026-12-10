@@ -7115,6 +7115,7 @@ GameObject:
   - component: {fileID: 659317677}
   - component: {fileID: 659317683}
   - component: {fileID: 659317682}
+  - component: {fileID: 659317684}
   m_Layer: 0
   m_Name: Hammer
   m_TagString: Untagged
@@ -7163,6 +7164,7 @@ MonoBehaviour:
   preset: 1
   presetSpeeds: {x: 0.5, y: 0.8, z: 1.4}
   hitZoneDepth: 0.12
+  vrHitZoneDepth: 0.05
   rearmDistance: 0.03
   rearmDrop: 0.06
   cooldown: 0.25
@@ -7323,6 +7325,37 @@ MonoBehaviour:
   autoReachLid: 1
   reachOvershoot: 0.04
   maxReach: 0.45
+--- !u!114 &659317684
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 659317676}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcc650a50239f6442b439fe3c74c299a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HammerSwingVr
+  grab: {fileID: 659317679}
+  strike: {fileID: 659317678}
+  gripFromHandleEnd: 0.05
+  faceRoll: 0
+  headPitch: 10
+  blockAtLid: 1
+  headRadius: 0.03
+  lidClearance: 0.004
+  recoilAngle: 14
+  recoilTime: 0.2
+  playSounds: 1
+  strikeClip: {fileID: 0}
+  contactClip: {fileID: 0}
+  strikeVolume: 1
+  contactVolume: 0.45
+  strikeHaptic: 1
+  strikeHapticTime: 0.12
+  strikeAfterHaptic: 0.45
+  contactHaptic: 0.35
 --- !u!1001 &677142731
 PrefabInstance:
   m_ObjectHideFlags: 0
