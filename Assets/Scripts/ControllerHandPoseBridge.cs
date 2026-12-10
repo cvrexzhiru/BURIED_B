@@ -581,6 +581,9 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         if (CombinationLockPuzzle.SuppressSimulatorPrimaryButton)
             downButton = false;
         device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool upButton);   // B/Y
+        // 자물쇠 번호판이 열려 있으면 B/Y는 ▼ 버튼으로 쓰므로 손 올리기에 쓰지 않습니다.
+        if (CombinationLockPuzzle.SuppressSimulatorThumbstick)
+            upButton = false;
         device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool stickClick);
         if (CombinationLockPuzzle.SuppressSimulatorThumbstick)
             stickClick = false;

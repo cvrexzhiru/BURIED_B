@@ -16,8 +16,11 @@ public static class BuriedTinCanSetup
     private const string DevScenePath = "Assets/Scenes/SampleScene_WorldFramePrototype.unity";
     private const string PrefabPath = "Assets/_Project/Prefabs/Hanging_RectTinCan.prefab";
 
-    /// <summary>통 전체 크기 배율. 원본 바닥은 약 0.35×0.36m라 0.88배면 약 0.31m로 망치(약 0.28m)를 눕혀 넣을 수 있습니다.</summary>
-    private const float CanScale = 0.88f;
+    /// <summary>
+    /// 통 전체 크기 배율. 0.62배면 약 0.22×0.17×0.22m입니다(2026-12-10 VR 확인 후 0.88배에서 줄임, 관 안을 덜 가리게).
+    /// 망치(약 0.28m)가 통보다 길면 통 바로 아래에 숨겨 두었다가 뚜껑이 열리면 떨어지게 합니다.
+    /// </summary>
+    private const float CanScale = 0.62f;
     /// <summary>통 몸체 높이 배율. 원본 높이(0.45m)를 그대로 쓰면 관(높이 0.5m)을 거의 막으므로 낮춥니다.</summary>
     private const float BodyHeightScale = 0.6f;
     /// <summary>통 윗면과 관 뚜껑 사이 간격(m). 연결 막대는 뚜껑 너머로 들어가 보이지 않습니다.</summary>
@@ -56,7 +59,7 @@ public static class BuriedTinCanSetup
                 "다음 작업을 합니다.\n\n" +
                 "1) 양철통을 관 가운데쯤(조금 머리 쪽) 왼쪽 위에 매답니다. 자물쇠가 플레이어 쪽을 봅니다.\n" +
                 $"2) 크기: 전체 {CanScale}배, 몸체 높이 {BodyHeightScale}배(관 높이에 맞춤). 망치가 눕혀 들어갑니다.\n" +
-                "3) 망치를 통 안으로 옮기고, 처음에는 숨겨 둡니다(자물쇠가 풀려 뚜껑이 열리면 떨어짐).\n" +
+                "3) 망치를 통 안(통보다 길면 통 바로 아래)에 숨겨 둡니다(자물쇠가 풀려 뚜껑이 열리면 떨어짐).\n" +
                 "4) 번호 자물쇠(CombinationLockPuzzle)를 붙이고 연결합니다. 안내 문구는 기본값으로 맞춥니다.\n\n" +
                 "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
                 "진행", "취소"))
@@ -161,16 +164,42 @@ public static class BuriedTinCanSetup
         {
             Undo.RecordObject(hammer.transform, "Move hammer into tin can");
             Bounds hammerBounds = RendererBounds(hammer.gameObject);
-            Vector3 target = canBounds.center;
             float hammerHalfHeight = Mathf.Abs(Vector3.Dot(hammerBounds.extents, up));
-            float lidThickness = 0.015f * CanScale;
-            target += up * ((canBottom + lidThickness + HammerFloorGap + hammerHalfHeight) - Vector3.Dot(canBounds.center, up));
+            Vector3 room = canBounds.size - hammerBounds.size;
+            bool fitsInside = room.x > 0.02f && room.z > 0.02f && room.y > 0f;
+            Vector3 target = canBounds.center;
+            if (fitsInside)
+            {
+                float lidThickness = 0.015f * CanScale;
+                target += up * ((canBottom + lidThickness + HammerFloorGap + hammerHalfHeight) - Vector3.Dot(canBounds.center, up));
+            }
+            else
+            {
+                // 통보다 긴 망치는 통 바닥 뚜껑 바로 아래에 숨깁니다. 뚜껑이 열리면 통에서 빠져나온 것처럼 떨어집니다.
+                float below = canBottom - HammerFloorGap - hammerHalfHeight;
+                target += up * (Mathf.Max(below, interiorDown + hammerHalfHeight + 0.005f) - Vector3.Dot(canBounds.center, up));
+            }
+
             hammer.transform.position += target - hammerBounds.center;
 
-            Vector3 room = canBounds.size - hammerBounds.size;
-            report.AppendLine(room.x > 0.02f && room.z > 0.02f && room.y > 0f
+            // 관 벽 안쪽(1cm 여유)으로 들어오게 좌우·앞뒤를 맞춥니다.
+            hammerBounds = RendererBounds(hammer.gameObject);
+            Vector3 push = Vector3.zero;
+            foreach (Vector3 axis in new[] { viewRight, viewForward })
+            {
+                Range(hammerBounds, axis, out float hMin, out float hMax);
+                Range(interior, axis, out float iMin, out float iMax);
+                if (hMin < iMin + 0.01f)
+                    push += axis * (iMin + 0.01f - hMin);
+                else if (hMax > iMax - 0.01f)
+                    push += axis * (iMax - 0.01f - hMax);
+            }
+
+            hammer.transform.position += push;
+
+            report.AppendLine(fitsInside
                 ? $"- 망치를 통 안으로 옮김 (망치 {hammerBounds.size:F2}m, 남는 공간 {room:F2}m)"
-                : $"- [확인 필요] 망치({hammerBounds.size:F2}m)가 통({canBounds.size:F2}m)에 빠듯합니다. 크기 배율을 확인하세요.");
+                : $"- 망치({hammerBounds.size:F2}m)가 통({canBounds.size:F2}m)보다 길어 통 바로 아래에 숨김(뚜껑이 열리면 떨어짐)");
 
             var hammerSerialized = new SerializedObject(hammer);
             SetBool(hammerSerialized, "startAvailable", false, report, "망치: 처음에는 숨김(통 안)");

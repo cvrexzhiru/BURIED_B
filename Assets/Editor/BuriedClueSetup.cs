@@ -167,7 +167,7 @@ public static class BuriedClueSetup
                               $"({(parent != root.transform ? parent.name : "영역 경계")})");
         }
 
-        // 순서 그림: 양철통 몸체 앞면(플레이어 머리 쪽), 위쪽에서 6cm 아래
+        // 순서 그림: 양철통 몸체 앞면(플레이어 머리 쪽), 자물쇠 위와 통 윗면 사이
         Transform body = FindChildRecursive(can.transform, "RectCan_Body");
         Renderer sequenceRenderer = null;
         if (body != null)
@@ -176,21 +176,39 @@ public static class BuriedClueSetup
             Vector3 up = coffinRotation * Vector3.up;
             Range(canBounds, toHead, out _, out float front);
             Range(canBounds, up, out _, out float top);
-            Vector3 point = canBounds.center + toHead * (front - Vector3.Dot(canBounds.center, toHead)) +
-                            up * (top - 0.06f - Vector3.Dot(canBounds.center, up));
-            var size = new Vector2(0.22f, 0.073f);
-            sequenceRenderer = CreateBoard("Clue_Sequence", point + toHead * 0.004f, toHead, up, size, material, body);
-            report.AppendLine($"- Clue_Sequence: 양철통 앞면, 관 기준 {Quaternion.Inverse(coffinRotation) * (point - coffinCenter):F2}");
+            // 통 크기에 맞춰 판 크기를 정합니다: 가로는 통 폭의 90%(최대 22cm), 세로는 가로의 1/3.
+            Vector3 right = Vector3.Cross(up, toHead).normalized;
+            Range(canBounds, right, out float canLeft, out float canRight);
+            float width = Mathf.Min(0.22f, (canRight - canLeft) * 0.9f);
+            float height = width / 3f;
 
+            // 세로 위치: 자물쇠 위와 통 윗면 사이 가운데. 자리가 모자라면 판을 줄입니다.
+            float lowLimit;
             Transform padlock = FindChildRecursive(can.transform, "Combination_Padlock");
             if (padlock != null)
             {
                 Range(RendererBounds(padlock.gameObject), up, out _, out float lockTop);
-                float boardBottom = Vector3.Dot(point, up) - size.y * 0.5f;
-                report.AppendLine(boardBottom > lockTop
-                    ? $"- 순서 그림 아래와 자물쇠 위 사이 {boardBottom - lockTop:F3}m (겹치지 않음)"
-                    : "- [확인 필요] 순서 그림이 자물쇠와 겹칩니다. 판 위치를 확인하세요.");
+                lowLimit = lockTop + 0.008f;
             }
+            else
+            {
+                Range(canBounds, up, out lowLimit, out _);
+            }
+
+            float highLimit = top - 0.01f;
+            if (highLimit - lowLimit < height)
+            {
+                height = Mathf.Max(0.03f, highLimit - lowLimit);
+                width = height * 3f;
+            }
+
+            float centerUp = (lowLimit + highLimit) * 0.5f;
+            Vector3 point = canBounds.center + toHead * (front - Vector3.Dot(canBounds.center, toHead)) +
+                            up * (centerUp - Vector3.Dot(canBounds.center, up));
+            var size = new Vector2(width, height);
+            sequenceRenderer = CreateBoard("Clue_Sequence", point + toHead * 0.004f, toHead, up, size, material, body);
+            report.AppendLine($"- Clue_Sequence: 양철통 앞면, 관 기준 {Quaternion.Inverse(coffinRotation) * (point - coffinCenter):F2}, " +
+                              $"크기 {width * 100f:F1}×{height * 100f:F1}cm (자물쇠 위 {(centerUp - height * 0.5f - (lowLimit - 0.008f)) * 100f:F1}cm)");
         }
         else
         {

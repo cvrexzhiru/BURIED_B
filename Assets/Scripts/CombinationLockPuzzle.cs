@@ -10,8 +10,8 @@ using UnityEngine.XR;
 /// 양철통 번호 자물쇠 퍼즐입니다. 양철통(Hanging_RectTinCan) 루트에 붙입니다.
 /// 1) 손을 자물쇠에 대면 안내 문구가 나옵니다(VR: A/X 버튼, PC: B 키).
 /// 2) 버튼을 누르면 숫자 3자리 번호판이 나옵니다. 숫자마다 위·아래 화살표가 있습니다.
-///    VR: 번호판은 가슴 앞(관 발쪽)에 뜨고, 손가락으로 화살표를 누르거나 썸스틱(좌우: 자리, 위아래: 숫자)으로 바꿉니다.
-///        A/X 버튼으로 닫습니다.
+///    VR: 번호판은 가슴 앞(관 발쪽)에 뜹니다. 썸스틱 좌우로 자리를 고르고 A/X 버튼 ▲, B/Y 버튼 ▼로 숫자를 바꿉니다
+///        (누르고 있으면 반복, 썸스틱 위아래도 됨). 썸스틱을 눌러 닫습니다. 손가락 누르기는 vrFingerPoke로 켤 수 있습니다(기본 끔).
 ///    PC: 번호판이 열리면 커서가 풀려 마우스로 화살표를 클릭합니다. B 키로 닫습니다.
 /// 3) 숫자가 비밀번호와 같아지면 자물쇠가 풀리고 바닥 뚜껑이 열린 뒤 안에 든 망치가 떨어집니다.
 /// 비밀번호는 codeSource(ShapeCodeClues)가 있으면 판마다 새로 만든 번호를 씁니다.
@@ -60,6 +60,8 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField, Range(0f, 0.1f)] private float vrPanelWallMargin = 0.04f;
     [Tooltip("PC: 번호판을 시선 정면 이 거리(m)에 띄웁니다.")]
     [SerializeField, Range(0.2f, 1f)] private float pcPanelDistance = 0.42f;
+    [Tooltip("VR: 손가락으로 화살표를 누르는 방식도 함께 씁니다(기본 끔, 버튼으로만 바꿈).")]
+    [SerializeField] private bool vrFingerPoke;
     [Tooltip("손가락이 판 앞 이 거리(m)보다 멀리 있다가 들어와야 누를 준비가 됩니다.")]
     [SerializeField, Range(0.01f, 0.06f)] private float pokeArmDistance = 0.025f;
     [Tooltip("손가락 끝이 판 앞 이 거리(m) 안으로 들어오면 눌린 것으로 봅니다.")]
@@ -74,7 +76,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField, Range(0f, 2f)] private float unlockDelay = 0.6f;
     [Tooltip("VR 썸스틱: 이 값보다 기울이면 입력으로 봅니다.")]
     [SerializeField, Range(0.3f, 0.9f)] private float stickThreshold = 0.6f;
-    [Tooltip("VR 썸스틱: 위아래로 계속 기울이고 있을 때 처음 반복까지(초)")]
+    [Tooltip("VR 버튼·썸스틱: 누르고(기울이고) 있을 때 처음 반복까지(초)")]
     [SerializeField, Range(0.1f, 1f)] private float stickRepeatDelay = 0.35f;
     [Tooltip("VR 썸스틱: 그 뒤 반복 간격(초)")]
     [SerializeField, Range(0.05f, 0.5f)] private float stickRepeatInterval = 0.15f;
@@ -86,8 +88,8 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField, TextArea] private string approachVrEnglish = "Press {0} to check the lock";
     [SerializeField, TextArea] private string approachPcKorean = "B 키를 눌러 자물쇠를 확인하세요";
     [SerializeField, TextArea] private string approachPcEnglish = "Press B to check the lock";
-    [SerializeField, TextArea] private string panelVrKorean = "손가락으로 ▲▼를 누르거나 썸스틱으로 바꾸세요\nA/X 버튼: 닫기";
-    [SerializeField, TextArea] private string panelVrEnglish = "Tap ▲▼ or use the thumbstick\nA/X: close";
+    [SerializeField, TextArea] private string panelVrKorean = "썸스틱 좌우: 자리 고르기\nA/X: ▲   B/Y: ▼\n썸스틱 누르기: 닫기";
+    [SerializeField, TextArea] private string panelVrEnglish = "Stick left/right: pick digit\nA/X: ▲   B/Y: ▼\nStick click: close";
     [SerializeField, TextArea] private string panelPcKorean = "마우스로 화살표를 클릭하세요\nB 키: 닫기";
     [SerializeField, TextArea] private string panelPcEnglish = "Click the arrows with the mouse\nB: close";
     [SerializeField] private string titleKorean = "비밀번호";
@@ -101,7 +103,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     /// <summary>손이 자물쇠 근처거나 번호판이 열려 있어, 시뮬레이터 손 조작이 A/X 버튼을 쓰면 안 되는 상태입니다.</summary>
     public static bool SuppressSimulatorPrimaryButton { get; private set; }
 
-    /// <summary>VR 번호판이 열려 썸스틱을 번호 바꾸기에 쓰는 중입니다(시뮬레이터 손 조작이 썸스틱을 쓰면 안 됨).</summary>
+    /// <summary>VR 번호판이 열려 썸스틱·B/Y 버튼을 번호 바꾸기에 쓰는 중입니다(시뮬레이터 손 조작이 쓰면 안 됨).</summary>
     public static bool SuppressSimulatorThumbstick { get; private set; }
 
     public event Action Unlocked;
@@ -167,6 +169,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private int stickDirection;
     private float nextStickRepeat;
     private bool stickHorizontalHeld;
+    private bool buttonsWaitRelease;
     private readonly List<ArrowButton> arrows = new List<ArrowButton>();
     private GameObject reticle;
 
@@ -175,6 +178,10 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private InputAction keyboardKey;
     private InputAction leftStick;
     private InputAction rightStick;
+    private InputAction leftSecondary;
+    private InputAction rightSecondary;
+    private InputAction leftStickClick;
+    private InputAction rightStickClick;
 
     private bool fingerCursorPlaced;
     private bool pcCursorReleased;
@@ -212,8 +219,18 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         keyboardKey.Enable();
         leftStick.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
         rightStick.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
+        leftSecondary = new InputAction("LockLeftSecondary", InputActionType.Button, "<XRController>{LeftHand}/secondaryButton");
+        rightSecondary = new InputAction("LockRightSecondary", InputActionType.Button, "<XRController>{RightHand}/secondaryButton");
+        leftStickClick = new InputAction("LockLeftStickClick", InputActionType.Button, "<XRController>{LeftHand}/{Primary2DAxisClick}");
+        rightStickClick = new InputAction("LockRightStickClick", InputActionType.Button, "<XRController>{RightHand}/{Primary2DAxisClick}");
+        leftStickClick.AddBinding("<XRController>{LeftHand}/thumbstickClicked");
+        rightStickClick.AddBinding("<XRController>{RightHand}/thumbstickClicked");
         leftStick.Enable();
         rightStick.Enable();
+        leftSecondary.Enable();
+        rightSecondary.Enable();
+        leftStickClick.Enable();
+        rightStickClick.Enable();
 
         if (tinCan != null)
             tinCan.onUnlockedAndOpened.AddListener(OnCanOpened);
@@ -228,7 +245,12 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         keyboardKey?.Dispose();
         leftStick?.Dispose();
         rightStick?.Dispose();
+        leftSecondary?.Dispose();
+        rightSecondary?.Dispose();
+        leftStickClick?.Dispose();
+        rightStickClick?.Dispose();
         leftPrimary = rightPrimary = keyboardKey = leftStick = rightStick = null;
+        leftSecondary = rightSecondary = leftStickClick = rightStickClick = null;
 
         if (tinCan != null)
             tinCan.onUnlockedAndOpened.RemoveListener(OnCanOpened);
@@ -295,10 +317,12 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
                 break;
 
             case PuzzleState.PanelOpen:
-                // PC는 B 키, VR은 A/X 버튼으로 닫습니다.
-                if (leftPressed || rightPressed || keyPressed)
+                // PC는 B 키, VR은 썸스틱 누르기로 닫습니다(VR의 A/X·B/Y는 숫자 바꾸기).
+                bool stickClicked = (leftStickClick != null && leftStickClick.WasPressedThisFrame()) ||
+                                    (rightStickClick != null && rightStickClick.WasPressedThisFrame());
+                if (xr ? stickClicked : (leftPressed || rightPressed || keyPressed))
                 {
-                    ClosePanel(xr ? "A/X 버튼으로 닫음" : "B 키로 닫음");
+                    ClosePanel(xr ? "썸스틱 누르기로 닫음" : "B 키로 닫음");
                     break;
                 }
 
@@ -397,6 +421,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         selectedColumn = 0;
         stickDirection = 0;
         stickHorizontalHeld = true; // 여는 순간 기울어 있던 썸스틱은 한 번 놓은 뒤부터 씁니다.
+        buttonsWaitRelease = true;  // 번호판을 연 A/X를 놓은 뒤부터 ▲로 씁니다.
         RefreshDigits();
         titleText.text = UiTextSettings.Pick(textSettings, titleKorean, titleEnglish);
         titleText.color = TextColor;
@@ -479,8 +504,12 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         fingerCursorPlaced = false;
         if (xr)
         {
-            hovered = UpdatePoke(leftProbe) ?? hovered;
-            hovered = UpdatePoke(rightProbe) ?? hovered;
+            if (vrFingerPoke)
+            {
+                hovered = UpdatePoke(leftProbe) ?? hovered;
+                hovered = UpdatePoke(rightProbe) ?? hovered;
+            }
+
             UpdateThumbstick();
             if (state != PuzzleState.PanelOpen)
                 return;
@@ -497,7 +526,9 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         foreach (ArrowButton arrow in arrows)
         {
             bool flashing = arrow.flashUntil > now;
-            Color color = flashing ? ArrowPressColor : arrow == hovered ? ArrowHoverColor : ArrowColor;
+            // VR은 고른 자리의 ▲▼를 밝게 보여 A/X·B/Y가 어느 숫자를 바꾸는지 알려 줍니다.
+            bool highlighted = arrow == hovered || (xr && arrow.column == selectedColumn);
+            Color color = flashing ? ArrowPressColor : highlighted ? ArrowHoverColor : ArrowColor;
             arrow.image.color = color;
             // 눌린 화살표는 잠깐 작아져 눌린 느낌을 줍니다.
             Vector3 scale = flashing ? Vector3.one * 0.88f : Vector3.one;
@@ -513,7 +544,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         }
     }
 
-    /// <summary>VR 썸스틱: 좌우로 자리를 고르고, 위아래로 숫자를 바꿉니다(계속 기울이면 반복).</summary>
+    /// <summary>VR: 썸스틱 좌우로 자리를 고르고, A/X(▲)·B/Y(▼) 버튼이나 썸스틱 위아래로 숫자를 바꿉니다(누르고 있으면 반복).</summary>
     private void UpdateThumbstick()
     {
         Vector2 left = leftStick != null ? leftStick.ReadValue<Vector2>() : Vector2.zero;
@@ -540,6 +571,27 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         }
 
         int direction = vertical && !stickHorizontalHeld ? (stick.y > 0f ? 1 : -1) : 0;
+
+        bool upLeft = leftPrimary != null && leftPrimary.IsPressed();
+        bool upRight = rightPrimary != null && rightPrimary.IsPressed();
+        bool downLeft = leftSecondary != null && leftSecondary.IsPressed();
+        bool downRight = rightSecondary != null && rightSecondary.IsPressed();
+        if (buttonsWaitRelease)
+        {
+            if (!upLeft && !upRight && !downLeft && !downRight)
+                buttonsWaitRelease = false;
+        }
+        else if (upLeft || upRight)
+        {
+            direction = 1;
+            node = upLeft ? XRNode.LeftHand : XRNode.RightHand;
+        }
+        else if (downLeft || downRight)
+        {
+            direction = -1;
+            node = downLeft ? XRNode.LeftHand : XRNode.RightHand;
+        }
+
         float now = Time.unscaledTime;
         if (direction == 0)
         {
