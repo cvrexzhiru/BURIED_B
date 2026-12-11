@@ -41,6 +41,14 @@ public sealed class LighterInteractionController : MonoBehaviour
     [Header("파지 방향")]
     [SerializeField] private bool alignLongAxisToCoffinUp = true;
     [SerializeField] private Vector3 lighterLongitudinalLocalAxis = Vector3.up;
+    [Tooltip("켜면 쥘 때 긴 축을 중심으로 돌려, 아래 '앞면 축'이 시선 정면(시선이 긴 축과 거의 나란하면 관의 발 쪽)을 보게 합니다. 망치 머리의 때리는 면을 앞으로 향하게 할 때 씁니다.")]
+    [SerializeField] private bool alignFaceToView;
+    [Tooltip("물체의 앞면 방향(로컬). 망치는 때리는 면 쪽 축입니다.")]
+    [SerializeField] private Vector3 faceLocalAxis = Vector3.right;
+    [Tooltip("켜면 위 두 정렬 대신, 쥘 때 긴 축(손잡이→머리)을 수평으로 눕혀 시선 앞쪽(관 길이 방향)을 향하게 하고 앞면 축은 관 위쪽(뚜껑)을 보게 합니다. 망치를 수평으로 들고 때리는 면이 뚜껑을 향하게 할 때 씁니다.")]
+    [SerializeField] private bool holdLevelFaceUp;
+    [Tooltip("수평으로 쥘 때 머리(때리는 면)를 어느 쪽에 둘지 정합니다. 켜면 머리가 시점 쪽(눈앞)에 오고 손잡이가 앞으로 뻗습니다. 끄면 머리가 시선 앞쪽 멀리 갑니다.")]
+    [SerializeField] private bool levelHeadTowardViewer = true;
 
     [Header("PC 파지 높이 보정")]
     [SerializeField, Min(0f)] private float pcHeldLift = 0.08f;
@@ -82,6 +90,52 @@ public sealed class LighterInteractionController : MonoBehaviour
     internal bool IsHeld => holdingHand != null;
     internal bool IsHeldByLeftHand => holdingHand != null && holdingHand == leftHand;
     internal bool IsHeldByRightHand => holdingHand != null && holdingHand == rightHand;
+    /// <summary>지금 쥐고 있는 손목(없으면 null).</summary>
+    internal Transform HoldingAnchor => holdingHand != null ? holdingHand.MotionAnchor : null;
+    internal BoxCollider CoffinInterior => coffinInterior;
+    internal Vector3 LongitudinalLocalAxis => lighterLongitudinalLocalAxis;
+    internal Vector3 FaceLocalAxis => faceLocalAxis;
+
+    // 쥔 물체에 덧붙이는 추가 자세(손목 기준 회전 + 이동). PC에서 망치 휘두르기 연출이 씁니다.
+    private bool heldPoseOverrideActive;
+    private Quaternion heldPoseOverrideRotation = Quaternion.identity;
+    private Vector3 heldPoseOverrideOffset;
+
+    /// <summary>
+    /// 쥔 자세 위에 손목을 축으로 한 회전과 이동을 덧붙입니다(월드 기준). 관 밖으로 나가지 않게 경계 보정도 함께 합니다.
+    /// </summary>
+    internal void SetHeldPoseOverride(Quaternion worldRotation, Vector3 worldOffset)
+    {
+        heldPoseOverrideActive = true;
+        heldPoseOverrideRotation = worldRotation;
+        heldPoseOverrideOffset = worldOffset;
+    }
+
+    /// <summary>
+    /// 쥔 손을 따라가는 기본 자세(추가 자세를 더하기 전)입니다. 다른 컴포넌트가 원하는 자세와의 차이를
+    /// SetHeldPoseOverride로 넘길 때 씁니다(예: VR 망치를 손에 맞춰 쥐기).
+    /// </summary>
+    internal bool TryGetHeldBasePose(out Vector3 position, out Quaternion rotation)
+    {
+        Transform anchor = holdingHand != null ? holdingHand.MotionAnchor : null;
+        if (anchor == null)
+        {
+            position = transform.position;
+            rotation = transform.rotation;
+            return false;
+        }
+
+        position = anchor.TransformPoint(holdingHandLocalPosition) + heldLiftWorld;
+        rotation = anchor.rotation * holdingHandLocalRotation;
+        return true;
+    }
+
+    internal void ClearHeldPoseOverride()
+    {
+        heldPoseOverrideActive = false;
+        heldPoseOverrideRotation = Quaternion.identity;
+        heldPoseOverrideOffset = Vector3.zero;
+    }
     /// <summary>true면 새로 잡을 수 없습니다(시작 화면·눈 뜨기 연출 중). 이미 들고 있으면 놓기는 됩니다.</summary>
     internal bool GrabLocked { get; set; }
     internal event Action Released;
@@ -179,7 +233,8 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
         }
 
-        if (Mouse.current == null)
+        // 자물쇠 번호판이 열려 있으면 PC 클릭은 번호판 화살표를 누르는 데 씁니다.
+        if (Mouse.current == null || CombinationLockPuzzle.CapturesPcPointer)
             return;
 
         if (Mouse.current.leftButton.wasPressedThisFrame)
@@ -232,12 +287,19 @@ public sealed class LighterInteractionController : MonoBehaviour
 
     private void LateUpdate()
     {
+        ProcessQueuedVrGrabs();
+
         if (holdingHand != null && holdingHand.MotionAnchor != null)
         {
             ApplyHeldLighterPose();
 
-            if (coffinInterior != null && !heldObjectBoundaryManagedByPc)
+            // PC에서는 보통 손 이동 쪽이 경계를 맡지만, 휘두르기 같은 추가 자세는 여기서 직접 막습니다.
+            if (coffinInterior != null && (!heldObjectBoundaryManagedByPc || heldPoseOverrideActive))
+            {
+                if (heldPoseOverrideActive)
+                    Physics.SyncTransforms();
                 KeepLighterInsideCoffin();
+            }
 
             SyncHeldRigidbodyToTransform();
 
@@ -360,6 +422,14 @@ public sealed class LighterInteractionController : MonoBehaviour
         heldLiftWorld = CalculatePcHeldLift(anchor);
         if (heldLiftWorld.sqrMagnitude > 0f)
             transform.position = targetPosition + heldLiftWorld;
+
+        if (heldPoseOverrideActive)
+        {
+            Vector3 pivot = anchor.position;
+            transform.SetPositionAndRotation(
+                pivot + heldPoseOverrideRotation * (transform.position - pivot) + heldPoseOverrideOffset,
+                heldPoseOverrideRotation * transform.rotation);
+        }
 
         SyncHeldRigidbodyToTransform();
         if (heldObjectBoundaryManagedByPc)
@@ -527,7 +597,17 @@ public sealed class LighterInteractionController : MonoBehaviour
             return;
 
         float surfaceGap = GetHandToLighterSurfaceGap(hand);
-        if (surfaceGap <= grabDistance && CanClaimHand(hand, surfaceGap, hand == leftHand ? "왼쪽" : "오른쪽"))
+        string handName = hand == leftHand ? "왼쪽" : "오른쪽";
+        if (surfaceGap > grabDistance)
+        {
+            // VR 그립이 닿지 않았을 때도 얼마나 떨어져 있는지 알려 줍니다(시뮬레이터·실기기 테스트에서 손을 어디로 옮길지 판단용).
+            if (logDiagnostics)
+                Debug.Log($"[{name} 진단] {handName} 그립: 손 표면 간격={surfaceGap:F3}m, 허용={grabDistance:F3}m, 판정=범위 밖, " +
+                          $"손목={hand.MotionAnchor.position:F2}, 물체={transform.position:F2}", this);
+            return;
+        }
+
+        if (CanClaimHand(hand, surfaceGap, handName))
             GrabWithHand(hand);
     }
 
@@ -705,6 +785,35 @@ public sealed class LighterInteractionController : MonoBehaviour
         HandleGrabValue(rightHand, context.ReadValue<float>(), ref rightGripPressed, "XR 오른손 그립");
     }
 
+    // VR 그립 입력은 프레임 앞쪽(입력 처리 단계)에서 들어옵니다. 그 시점의 손목은 VirtualGrasp가 추적 원본 위치로
+    // 옮겨 둔 상태라 관 안 손 위치와 다릅니다. 그래서 잡기 판정은 ControllerHandPoseBridge(32000)가 손을 관 안
+    // 위치로 옮긴 뒤인 이 컴포넌트의 LateUpdate(34000)에서 합니다.
+    private bool leftVrGrabQueued;
+    private bool rightVrGrabQueued;
+
+    private void QueueVrGrab(HandBinding hand)
+    {
+        if (hand == leftHand)
+            leftVrGrabQueued = true;
+        else if (hand == rightHand)
+            rightVrGrabQueued = true;
+    }
+
+    private void ProcessQueuedVrGrabs()
+    {
+        if (leftVrGrabQueued)
+        {
+            leftVrGrabQueued = false;
+            TryGrabWithHand(leftHand);
+        }
+
+        if (rightVrGrabQueued)
+        {
+            rightVrGrabQueued = false;
+            TryGrabWithHand(rightHand);
+        }
+    }
+
     // 그립 값이 0까지 내려가지 않아도 눌림/뗌을 구분하도록 두 기준을 따로 둡니다.
     private void HandleGrabValue(HandBinding hand, float value, ref bool gripPressed, string source)
     {
@@ -713,7 +822,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         if (vrGrabMode == VrGrabMode.Hold)
         {
             if (value >= grabPressThreshold)
-                TryGrabWithHand(hand);
+                QueueVrGrab(hand);
             else if (value <= releaseLevel && holdingHand == hand)
                 ReleaseLighter(source + " 뗌");
             return;
@@ -726,7 +835,7 @@ public sealed class LighterInteractionController : MonoBehaviour
             if (holdingHand == hand)
                 ReleaseLighter(source + " 다시 누름");
             else
-                TryGrabWithHand(hand);
+                QueueVrGrab(hand);
         }
         else if (gripPressed && value <= releaseLevel)
         {
@@ -764,7 +873,15 @@ public sealed class LighterInteractionController : MonoBehaviour
             ? GetColliderCenterWorld(gripCollider)
             : transform.position;
 
-        AlignLighterLongAxisToCoffinUp(gripCollider, currentGripCenter);
+        if (holdLevelFaceUp)
+        {
+            AlignLevelFaceUp(gripCollider, currentGripCenter);
+        }
+        else
+        {
+            AlignLighterLongAxisToCoffinUp(gripCollider, currentGripCenter);
+            AlignFaceToView(gripCollider, currentGripCenter);
+        }
 
         holdingHandLocalPosition = hand.MotionAnchor.InverseTransformPoint(transform.position);
         holdingHandLocalRotation = Quaternion.Inverse(hand.MotionAnchor.rotation) * transform.rotation;
@@ -844,6 +961,74 @@ public sealed class LighterInteractionController : MonoBehaviour
             transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
     }
 
+    /// <summary>
+    /// 긴 축은 그대로 두고 그 축을 중심으로 돌려, 앞면 축이 시선 정면을 보게 합니다.
+    /// VR처럼 누워서 뚜껑을 올려다보면 시선이 긴 축과 거의 나란하므로 관의 발 쪽(앞)을 기준으로 삼습니다.
+    /// </summary>
+    private void AlignFaceToView(Collider gripCollider, Vector3 preservedGripCenter)
+    {
+        if (!alignFaceToView || faceLocalAxis.sqrMagnitude < 0.0001f || lighterLongitudinalLocalAxis.sqrMagnitude < 0.0001f)
+            return;
+
+        Vector3 longAxis = transform.TransformDirection(lighterLongitudinalLocalAxis.normalized).normalized;
+        Vector3 face = Vector3.ProjectOnPlane(transform.TransformDirection(faceLocalAxis.normalized), longAxis);
+        Vector3 desired = ViewForwardOnPlane(longAxis);
+        if (face.sqrMagnitude < 0.0001f || desired.sqrMagnitude < 0.0001f)
+            return;
+
+        float angle = Vector3.SignedAngle(face, desired, longAxis);
+        transform.rotation = Quaternion.AngleAxis(angle, longAxis) * transform.rotation;
+        if (gripCollider != null)
+            transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
+    }
+
+    /// <summary>
+    /// 긴 축(손잡이→머리)을 수평으로 눕히고, 앞면 축(때리는 면)은 관 위쪽을 보게 합니다.
+    /// 기본은 머리가 시점 쪽(눈앞)에 오고 손잡이가 시선 앞쪽으로 뻗는 자세이며, 손목을 올려 머리로 뚜껑을 칩니다.
+    /// </summary>
+    private void AlignLevelFaceUp(Collider gripCollider, Vector3 preservedGripCenter)
+    {
+        if (coffinInterior == null || lighterLongitudinalLocalAxis.sqrMagnitude < 0.0001f ||
+            faceLocalAxis.sqrMagnitude < 0.0001f)
+            return;
+
+        Vector3 longLocal = lighterLongitudinalLocalAxis.normalized;
+        Vector3 faceLocal = Vector3.ProjectOnPlane(faceLocalAxis.normalized, longLocal);
+        Vector3 up = coffinInterior.transform.up.normalized;
+        Vector3 forward = ViewForwardOnPlane(up);
+        if (faceLocal.sqrMagnitude < 0.0001f || forward.sqrMagnitude < 0.0001f)
+            return;
+
+        // 머리를 눈앞에 두려면 손잡이→머리 방향이 시점 쪽(시선 반대)을 향해야 합니다.
+        if (levelHeadTowardViewer)
+            forward = -forward;
+
+        // 로컬 (긴 축, 앞면 축)을 월드 (앞쪽, 위쪽)으로 보내는 회전입니다.
+        Quaternion localFrame = Quaternion.LookRotation(longLocal, faceLocal.normalized);
+        Quaternion worldFrame = Quaternion.LookRotation(forward.normalized, up);
+        transform.rotation = worldFrame * Quaternion.Inverse(localFrame);
+        if (gripCollider != null)
+            transform.position += preservedGripCenter - GetColliderCenterWorld(gripCollider);
+    }
+
+    /// <summary>
+    /// 시선 방향을 주어진 축에 수직인 면에 투영합니다. 시선이 그 축과 거의 나란하거나(누워서 뚜껑을 올려다볼 때)
+    /// 고개를 뒤로 젖혀 관 머리 쪽을 보고 있으면 관의 발 쪽을 씁니다.
+    /// </summary>
+    private Vector3 ViewForwardOnPlane(Vector3 planeNormal)
+    {
+        Camera view = Camera.main;
+        Vector3 desired = view != null ? Vector3.ProjectOnPlane(view.transform.forward, planeNormal) : Vector3.zero;
+        if (coffinInterior != null)
+        {
+            Vector3 feet = Vector3.ProjectOnPlane(coffinInterior.transform.forward, planeNormal);
+            if (desired.sqrMagnitude < 0.04f || Vector3.Dot(desired, feet) < 0f)
+                desired = feet;
+        }
+
+        return desired;
+    }
+
     private void ReleaseLighter(string releaseSource, bool deferHandVisibilityUntilRebase = true)
     {
         if (holdingHand == null)
@@ -851,6 +1036,7 @@ public sealed class LighterInteractionController : MonoBehaviour
 
         releaseDiagnosticSource = releaseSource;
         HandBinding releasedHand = holdingHand;
+        ClearHeldPoseOverride();
         if (releasedHand.MotionAnchor != null)
         {
             if (HandOwners.TryGetValue(releasedHand.MotionAnchor, out LighterInteractionController owner) && owner == this)
@@ -928,7 +1114,8 @@ public sealed class LighterInteractionController : MonoBehaviour
 #if UNITY_EDITOR
         if (logDiagnostics)
             Debug.Log($"[라이터 PC 손 재기준화] 입력={releaseSource}, 손={(releasedHand == leftHand ? "왼손" : "오른손")}, " +
-            $"적용={pcHandRebased}, 손목={releasedHand.MotionAnchor.position:F3}, 프레임={Time.frameCount}", this);
+            $"적용={pcHandRebased}, 손목={(releasedHand.MotionAnchor != null ? releasedHand.MotionAnchor.position : Vector3.zero):F3}, " +
+            $"프레임={Time.frameCount}", this);
 #endif
         LogReleasePoseDiagnostic(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후", releasedHand.MotionAnchor);
         LogCameraRelativeLighterDiagnostic($"{(deferredHandRestore ? "손 Renderer 복원 대기" : "손 Renderer 복원 후")} ({releaseSource})", releasedHand.MotionAnchor);
@@ -1295,6 +1482,8 @@ public sealed class LighterInteractionController : MonoBehaviour
     {
         Unsubscribe(leftGrabAction, OnLeftGrabPerformed, OnLeftGrabCanceled);
         Unsubscribe(rightGrabAction, OnRightGrabPerformed, OnRightGrabCanceled);
+        leftVrGrabQueued = false;
+        rightVrGrabQueued = false;
         ReleaseLighter("컴포넌트 비활성화", false);
         RestorePendingHandVisibility();
         Instances.Remove(this);

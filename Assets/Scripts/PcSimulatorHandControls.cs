@@ -47,12 +47,19 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField, Min(0f)] private float mouseSensitivity = 0.08f;
     [SerializeField, Min(0f)] private float headRotationSmoothTime = 0.08f;
     [SerializeField, Min(0.01f)] private float pcNearClipPlane = 0.05f;
-    [SerializeField] private float minimumYaw = -45f;
-    [SerializeField] private float maximumYaw = 45f;
-    [SerializeField] private float minimumPitch = -35f;
-    [SerializeField] private float maximumPitch = 35f;
+    [Tooltip("고개를 왼쪽으로 돌리는 한계(도, 음수)")]
+    [SerializeField] private float minimumYaw = -80f;
+    [Tooltip("고개를 오른쪽으로 돌리는 한계(도)")]
+    [SerializeField] private float maximumYaw = 80f;
+    [Tooltip("고개를 드는(위를 보는) 한계(도, 음수). -90보다 작으면 뚜껑을 지나 관 머리 쪽까지 젖혀 봅니다.")]
+    [SerializeField] private float minimumPitch = -115f;
+    [Tooltip("고개를 숙이는(아래를 보는) 한계(도)")]
+    [SerializeField] private float maximumPitch = 45f;
 
     internal Camera TrackingCamera => viewCamera;
+    internal BoxCollider PlayArea => playArea;
+    internal Transform LeftHandPoseAnchor => leftHandPoseAnchor;
+    internal Transform RightHandPoseAnchor => rightHandPoseAnchor;
 
 #if UNITY_EDITOR
     private static readonly List<XRDisplaySubsystem> xrDisplays = new();
@@ -1314,7 +1321,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         if (Cursor.lockState != CursorLockMode.Locked)
         {
-            if (Mouse.current.leftButton.wasPressedThisFrame)
+            // 자물쇠 번호판이 열려 있으면 마우스로 화살표를 누르므로 커서를 다시 잠그지 않습니다.
+            if (Mouse.current.leftButton.wasPressedThisFrame && !CombinationLockPuzzle.CapturesPcPointer)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;

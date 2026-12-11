@@ -37,8 +37,8 @@ public sealed class GameFlowManager : MonoBehaviour
 
     [Header("시작 문구")]
     [SerializeField] private string titleText = "BURIED";
-    [SerializeField] private string promptText = "Pull the trigger to wake up\n(PC: Enter)";
-    [SerializeField] private string promptTextKorean = "트리거를 당겨 깨어나기\n(PC: Enter)";
+    [SerializeField] private string promptText = "Pull the trigger to start\n(PC: Enter)";
+    [SerializeField] private string promptTextKorean = "트리거를 당겨 시작\n(PC: Enter)";
     [Tooltip("시작 문구가 눈앞에 떠 있는 거리(m)입니다.")]
     [SerializeField, Range(0.5f, 3f)] private float promptDistance = 1.5f;
     [SerializeField] private Color textColor = new Color(0.85f, 0.82f, 0.75f, 1f);

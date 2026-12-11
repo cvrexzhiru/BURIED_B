@@ -392,12 +392,17 @@ public static class BuriedDevSceneSetup
             colliders.arraySize = hammerColliders.Length;
             for (int i = 0; i < hammerColliders.Length; i++)
                 colliders.GetArrayElementAtIndex(i).objectReferenceValue = hammerColliders[i];
-            grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = false;
+            // 수평으로 눕혀 쥐고 때리는 면이 뚜껑을 보게 합니다(손잡이 축 = 로컬 Y). 때리는 면 자동 감지·휘두르기·떨어짐은 메뉴 6번.
+            grabSerialized.FindProperty("alignLongAxisToCoffinUp").boolValue = true;
+            grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
+            grabSerialized.FindProperty("alignFaceToView").boolValue = true;
+            grabSerialized.FindProperty("faceLocalAxis").vector3Value = Vector3.right;
+            grabSerialized.FindProperty("holdLevelFaceUp").boolValue = true;
             grabSerialized.FindProperty("logDiagnostics").boolValue = false;
             grabSerialized.FindProperty("leftHand.gripPose").objectReferenceValue = null;
             grabSerialized.FindProperty("rightHand.gripPose").objectReferenceValue = null;
             grabSerialized.ApplyModifiedPropertiesWithoutUndo();
-            report.AppendLine("- 망치에 잡기 컴포넌트 추가 (라이터의 손·입력·거리 설정 복사, 진단 로그 끔, 방향 자동 정렬 끔)");
+            report.AppendLine("- 망치에 잡기 컴포넌트 추가 (라이터의 손·입력·거리 설정 복사, 진단 로그 끔, 머리가 위로 오게 세워 쥐기)");
         }
 
         if (strike == null)
@@ -630,6 +635,161 @@ public static class BuriedDevSceneSetup
                 ? "- [정상] 연료: 눈 뜨기 연출 후 감소 시작"
                 : "- [확인 필요] 연료: Play 시작과 동시에 감소 (메뉴 3번으로 설정)");
         }
+    }
+
+    [MenuItem("BURIED/개발 씬/7. 시점 범위·산소 결핍 시야 효과 설정")]
+    private static void SetupViewAndOxygenEffect()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 시점 범위·산소 결핍",
+                "다음 작업을 합니다.\n\n" +
+                "1) PC 시점: 고개를 좌우로 80도까지 돌리고, 위로 115도까지 젖혀(뚜껑을 지나) 관 머리 쪽 일부를 볼 수 있게 합니다. 아래로는 45도.\n" +
+                "2) GameFlow에 OxygenDeprivationEffect를 붙입니다. 남은 산소 35%부터 시야가 흐려지고 어두워지며 색이 빠지고, 3%에서 가장 심해집니다. 탈출하면 돌아옵니다.\n" +
+                "   PC 테스트: F6을 누를 때마다 산소 10% 감소.\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+
+        PcSimulatorHandControls pc = FindInScene<PcSimulatorHandControls>(scene);
+        if (pc != null)
+        {
+            var pcSerialized = new SerializedObject(pc);
+            pcSerialized.FindProperty("minimumYaw").floatValue = -80f;
+            pcSerialized.FindProperty("maximumYaw").floatValue = 80f;
+            pcSerialized.FindProperty("minimumPitch").floatValue = -115f;
+            pcSerialized.FindProperty("maximumPitch").floatValue = 45f;
+            pcSerialized.ApplyModifiedProperties();
+            report.AppendLine("- PC 시점: 좌우 ±80도, 위로 115도(관 머리 쪽 일부), 아래로 45도");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] PcSimulatorHandControls를 찾지 못해 시점 범위를 바꾸지 않았습니다.");
+        }
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        OxygenManager oxygen = FindInScene<OxygenManager>(scene);
+        if (flow == null)
+        {
+            report.AppendLine("- [확인 필요] GameFlowManager가 없습니다. 메뉴 3번을 먼저 실행하세요.");
+        }
+        else
+        {
+            OxygenDeprivationEffect effect = GetOrAdd<OxygenDeprivationEffect>(flow.gameObject, report);
+            var effectSerialized = new SerializedObject(effect);
+            SetReference(effectSerialized, "oxygen", oxygen, "산소 결핍: OxygenManager", report);
+            SetReference(effectSerialized, "gameFlow", flow, "산소 결핍: GameFlowManager", report);
+            effectSerialized.ApplyModifiedProperties();
+
+            if (oxygen != null)
+            {
+                float seconds = oxygen.decayRate > 0f ? oxygen.maxOxygen / oxygen.decayRate : 0f;
+                SerializedProperty start = effectSerialized.FindProperty("startFraction");
+                float startSeconds = seconds * (1f - start.floatValue);
+                report.AppendLine($"- [참고] 산소는 약 {seconds:F0}초 동안 줄어들고, 시작 후 약 {startSeconds:F0}초부터 시야가 흐려집니다.");
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
+    private const string KoreanFontPath = "Assets/_Project/Fonts/NanumGothic-Bold.ttf";
+
+    [MenuItem("BURIED/개발 씬/8. 한국어 문구·한글 폰트 설정")]
+    private static void SetupKoreanText()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        Font font = AssetDatabase.LoadAssetAtPath<Font>(KoreanFontPath);
+        if (font == null)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"한글 폰트를 찾지 못했습니다: {KoreanFontPath}", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 한국어 문구",
+                "다음 작업을 합니다.\n\n" +
+                "1) UiTextSettings에 한글 폰트(나눔고딕 Bold, OFL)를 연결하고 언어를 한국어로 정합니다.\n" +
+                "2) 게임 안 문구를 짧은 한국어로 바꿉니다.\n" +
+                "   시작: 트리거를 당겨 시작 / 안내: 망치로 관 뚜껑을 쳐서 부수세요 / 탈출: 탈출 성공, 트리거를 당겨 다시 시작\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+        UiTextSettings text = FindInScene<UiTextSettings>(scene);
+        if (text == null)
+        {
+            report.AppendLine("- [실패] UiTextSettings가 없습니다. 메뉴 4번을 먼저 실행하세요.");
+            Finish(report);
+            return;
+        }
+
+        var textSerialized = new SerializedObject(text);
+        textSerialized.FindProperty("koreanFont").objectReferenceValue = font;
+        textSerialized.FindProperty("language").enumValueIndex = (int)TextLanguage.Korean;
+        textSerialized.ApplyModifiedProperties();
+        report.AppendLine($"- 한글 폰트 연결: {KoreanFontPath}, 언어: 한국어");
+
+        GameFlowManager flow = FindInScene<GameFlowManager>(scene);
+        if (flow != null)
+        {
+            var flowSerialized = new SerializedObject(flow);
+            flowSerialized.FindProperty("promptTextKorean").stringValue = "트리거를 당겨 시작\n(PC: Enter)";
+            flowSerialized.FindProperty("promptText").stringValue = "Pull the trigger to start\n(PC: Enter)";
+            flowSerialized.FindProperty("escapeTitleKorean").stringValue = "탈출 성공";
+            flowSerialized.FindProperty("escapePromptKorean").stringValue = "트리거를 당겨 다시 시작\n(PC: Enter)";
+            flowSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 시작·탈출 문구를 짧은 한국어로 바꿈");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] GameFlowManager가 없어 시작·탈출 문구를 바꾸지 못했습니다.");
+        }
+
+        HammerObjective objective = FindInScene<HammerObjective>(scene);
+        if (objective != null)
+        {
+            var objectiveSerialized = new SerializedObject(objective);
+            objectiveSerialized.FindProperty("hintKorean").stringValue = "망치로 관 뚜껑을 쳐서 부수세요";
+            objectiveSerialized.FindProperty("hintEnglish").stringValue = "Smash the lid with the hammer";
+            objectiveSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 안내 문구: 망치로 관 뚜껑을 쳐서 부수세요");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] HammerObjective가 없어 안내 문구를 바꾸지 못했습니다.");
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. 확인 후 Ctrl+S로 저장하세요.");
+        Finish(report);
     }
 
     private static T FindInScene<T>(Scene scene) where T : Component
