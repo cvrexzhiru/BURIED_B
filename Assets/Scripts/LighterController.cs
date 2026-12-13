@@ -25,6 +25,16 @@ public class LighterController : MonoBehaviour
 
     private bool isLit;
     private Vector3 fullFlameLocalScale;
+
+    /// <summary>불이 켜져 있는지(단서 숫자 드러내기 등에서 씀).</summary>
+    public bool IsLit => isLit;
+
+    /// <summary>불꽃 위치. 불빛 Light가 없으면 라이터 위치.</summary>
+    public Vector3 FlamePosition => lighterFlame != null ? lighterFlame.transform.position : transform.position;
+
+    /// <summary>현재 불빛 세기(0~1). 꺼져 있으면 0, 연료가 줄면 함께 약해집니다.</summary>
+    public float LightStrength =>
+        !isLit ? 0f : (lighterFlame != null && litIntensity > 0f ? Mathf.Clamp01(lighterFlame.intensity / litIntensity) : 1f);
     private Transform flameScaleTarget;
 
     private void OnEnable()

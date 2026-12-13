@@ -98,6 +98,182 @@ public static class BuriedHammerModelSetup
         Finish(report);
     }
 
+    [MenuItem("BURIED/개발 씬/6. 망치 쥐는 자세·휘두르기·타격·떨어짐 설정")]
+    private static void ApplyHandlingFeel()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            EditorUtility.DisplayDialog("BURIED", "Play 모드를 종료한 뒤 실행하세요.", "확인");
+            return;
+        }
+
+        Scene scene = SceneManager.GetActiveScene();
+        if (scene.path != DevScenePath)
+        {
+            EditorUtility.DisplayDialog("BURIED", $"먼저 {DevScenePath}를 열어 주세요.", "확인");
+            return;
+        }
+
+        HammerStrike strike = Object
+            .FindObjectsByType<HammerStrike>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .FirstOrDefault(c => c.gameObject.scene == scene);
+        LighterInteractionController lighter = Object
+            .FindObjectsByType<LighterController>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(c => c.gameObject.scene == scene)
+            .Select(c => c.GetComponent<LighterInteractionController>())
+            .FirstOrDefault(c => c != null);
+        if (strike == null || lighter == null)
+        {
+            EditorUtility.DisplayDialog("BURIED", "망치(HammerStrike) 또는 라이터를 찾지 못했습니다.\n먼저 메뉴 4번을 실행하세요.", "확인");
+            return;
+        }
+
+        if (!EditorUtility.DisplayDialog("BURIED 쥐는 자세·휘두르기·타격·떨어짐",
+                "다음 작업을 합니다.\n\n" +
+                "1) 망치를 쥐면 수평으로 눕혀 머리가 눈앞(시점 쪽)에 오고, 때리는 면이 위(관 뚜껑)를 보게 합니다.\n" +
+                "2) 망치에 PC 휘두르기(HammerSwingPc: 마우스 휠 클릭 또는 F8)를 붙입니다. 손이 낮아도 머리가 뚜껑까지 닿도록 팔을 뻗습니다.\n" +
+                "3) 타격 판정을 너그럽게 하고(타격 영역 12cm, 기준 속도 낮춤), 관을 부수는 타격 수를 4회로 줄입니다.\n" +
+                "4) 망치와 라이터에 DropSettle을 붙여, 놓으면 손 움직임을 이어받아 떨어지고 서 있으면 넘어져 눕게 합니다.\n" +
+                "5) 망치의 무게 중심을 머리 쪽으로 옮깁니다.\n\n" +
+                "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
+                "진행", "취소"))
+            return;
+
+        var report = new StringBuilder();
+        GameObject hammer = strike.gameObject;
+        LighterInteractionController hammerGrab = hammer.GetComponent<LighterInteractionController>();
+        if (hammerGrab == null)
+        {
+            report.AppendLine("- [실패] 망치에 잡기 컴포넌트가 없습니다. 메뉴 4번을 다시 실행하세요.");
+            Finish(report);
+            return;
+        }
+
+        // 1) 수평으로 쥐기: 손잡이 축(로컬 Y, 머리 쪽 +)을 눕혀 머리를 시점 쪽에 두고, 때리는 면을 관 위쪽으로 향하게 합니다.
+        var grabSerialized = new SerializedObject(hammerGrab);
+        grabSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value = Vector3.up;
+        Vector3 faceAxis = DetectHammerFaceAxis(hammer.transform, out string faceReason);
+        grabSerialized.FindProperty("faceLocalAxis").vector3Value = faceAxis;
+        grabSerialized.FindProperty("holdLevelFaceUp").boolValue = true;
+        grabSerialized.FindProperty("levelHeadTowardViewer").boolValue = true;
+        grabSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 망치: 쥐면 수평으로 눕혀 머리(때리는 면)가 눈앞에 오고 손잡이가 앞으로 뻗음 (손잡이 축 = 로컬 Y)");
+        report.AppendLine($"- 망치: 때리는 면이 관 뚜껑(위)을 보게 함 (때리는 면 = 로컬 {(faceAxis.x > 0f ? "+X" : "-X")}, {faceReason})");
+
+        // 2) PC 휘두르기
+        HammerSwingPc swing = hammer.GetComponent<HammerSwingPc>();
+        if (swing == null)
+        {
+            swing = Undo.AddComponent<HammerSwingPc>(hammer);
+            report.AppendLine("- 망치: HammerSwingPc 추가 (마우스 휠 클릭 / F8)");
+        }
+
+        var swingSerialized = new SerializedObject(swing);
+        swingSerialized.FindProperty("grab").objectReferenceValue = hammerGrab;
+        swingSerialized.FindProperty("strike").objectReferenceValue = strike;
+        swingSerialized.FindProperty("windUpAngle").floatValue = 40f;
+        swingSerialized.FindProperty("followThroughAngle").floatValue = 20f;
+        swingSerialized.FindProperty("autoReachLid").boolValue = true;
+        swingSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 망치: 휠 클릭 시 머리를 아래로 젖혔다가 위로 쳐올림, 손이 낮아도 뚜껑까지 팔을 뻗음(최대 45cm)");
+
+        // 3) 타격 판정과 부수는 횟수
+        var strikeSerialized = new SerializedObject(strike);
+        strikeSerialized.FindProperty("hitZoneDepth").floatValue = 0.12f;
+        strikeSerialized.FindProperty("presetSpeeds").vector3Value = new Vector3(0.5f, 0.8f, 1.4f);
+        strikeSerialized.FindProperty("cooldown").floatValue = 0.25f;
+        strikeSerialized.ApplyModifiedProperties();
+        report.AppendLine("- 타격 판정: 뚜껑 아래 12cm 안에서 위로 0.8m/s 이상이면 인정(기본 단계), 연타 간격 0.25초");
+
+        BreakableCoffin coffin = strikeSerialized.FindProperty("target").objectReferenceValue as BreakableCoffin;
+        if (coffin != null)
+        {
+            var coffinSerialized = new SerializedObject(coffin);
+            coffinSerialized.FindProperty("hitsToBreak").intValue = 4;
+            coffinSerialized.ApplyModifiedProperties();
+            report.AppendLine("- 관: 4번 치면 부서짐");
+        }
+        else
+        {
+            report.AppendLine("- [확인 필요] 망치의 HammerStrike에 BreakableCoffin이 연결되지 않았습니다.");
+        }
+
+        // 4) 5) 떨어짐·눕기, 무게 중심
+        Transform head = hammer.transform.Find("Head");
+        Vector3 centerOfMass = head != null ? head.localPosition * 0.55f : new Vector3(0f, 0.08f, 0f);
+        AddDropSettle(hammer, hammerGrab, hammer.GetComponent<Rigidbody>(), Vector3.up, true, centerOfMass, "망치", report);
+
+        var lighterSerialized = new SerializedObject(lighter);
+        var lighterBody = lighterSerialized.FindProperty("lighterBody").objectReferenceValue as Rigidbody;
+        Vector3 lighterAxis = lighterSerialized.FindProperty("lighterLongitudinalLocalAxis").vector3Value;
+        AddDropSettle(lighter.gameObject, lighter, lighterBody, lighterAxis, false, Vector3.zero, "라이터", report);
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        Selection.activeGameObject = hammer;
+        report.AppendLine("- 씬이 변경됨(저장 전) 상태입니다. Ctrl+S로 저장하세요.");
+        Finish(report);
+    }
+
+    /// <summary>
+    /// 망치 머리에서 때리는 면 쪽(로컬 ±X)을 찾습니다. 장도리는 갈고리 쪽이 더 길게 뻗으므로, 덜 뻗은 쪽을 때리는 면으로 봅니다.
+    /// </summary>
+    private static Vector3 DetectHammerFaceAxis(Transform hammer, out string reason)
+    {
+        Transform model = hammer.Find(ModelChildName);
+        if (model == null)
+        {
+            reason = "모델이 없어 기본값 사용";
+            return Vector3.right;
+        }
+
+        List<Vector3> points = CollectPoints(hammer, model);
+        if (points.Count == 0)
+        {
+            reason = "정점을 읽지 못해 기본값 사용";
+            return Vector3.right;
+        }
+
+        Bounds bounds = BoundsOf(points);
+        float topCut = bounds.max.y - bounds.size.y * 0.25f;
+        Bounds shaft = BoundsOf(points.Where(p => p.y < bounds.min.y + bounds.size.y * 0.5f));
+        float axisX = shaft.center.x;
+        List<Vector3> head = points.Where(p => p.y >= topCut).ToList();
+        float plus = head.Max(p => p.x) - axisX;
+        float minus = axisX - head.Min(p => p.x);
+        reason = $"머리가 +X로 {plus * 100f:F1}cm, -X로 {minus * 100f:F1}cm 뻗음 → 짧은 쪽이 때리는 면";
+        return plus <= minus ? Vector3.right : Vector3.left;
+    }
+
+    private static void AddDropSettle(GameObject target, LighterInteractionController grab, Rigidbody body,
+        Vector3 longAxis, bool overrideCenterOfMass, Vector3 centerOfMass, string label, StringBuilder report)
+    {
+        DropSettle settle = target.GetComponent<DropSettle>();
+        if (settle == null)
+        {
+            settle = Undo.AddComponent<DropSettle>(target);
+            report.AppendLine($"- {label}: DropSettle 추가 (놓으면 손 움직임을 이어받아 떨어지고, 서 있으면 넘어져 눕기)");
+        }
+        else
+        {
+            report.AppendLine($"- {label}: 기존 DropSettle 사용");
+        }
+
+        var serialized = new SerializedObject(settle);
+        serialized.FindProperty("grab").objectReferenceValue = grab;
+        serialized.FindProperty("body").objectReferenceValue = body;
+        serialized.FindProperty("longAxisLocal").vector3Value = longAxis.sqrMagnitude > 0.0001f ? longAxis : Vector3.up;
+        serialized.FindProperty("overrideCenterOfMass").boolValue = overrideCenterOfMass;
+        if (overrideCenterOfMass)
+        {
+            serialized.FindProperty("centerOfMassLocal").vector3Value = centerOfMass;
+            report.AppendLine($"- {label}: 무게 중심을 머리 쪽으로 이동 (로컬 {centerOfMass * 100f:F1}cm)");
+        }
+
+        serialized.ApplyModifiedProperties();
+        if (body == null)
+            report.AppendLine($"- [확인 필요] {label}: Rigidbody를 찾지 못했습니다.");
+    }
+
     private static string PrepareFolder(StringBuilder report)
     {
         if (AssetDatabase.IsValidFolder(TargetFolder))
