@@ -43,6 +43,18 @@ public sealed class GameFlowManager : MonoBehaviour
     [SerializeField, Range(0.5f, 3f)] private float promptDistance = 1.5f;
     [SerializeField] private Color textColor = new Color(0.85f, 0.82f, 0.75f, 1f);
 
+    [Header("타이틀 메뉴")]
+    [Tooltip("켜면 시작 화면이 '게임 시작 / 설정 / 종료' 메뉴가 되고, 끝난 뒤 타이틀 메뉴로 돌아갑니다. 끄면 예전처럼 트리거로 바로 시작합니다.")]
+    [SerializeField] private bool useTitleMenu = true;
+    [Tooltip("타이틀 메뉴. 비어 있으면 같은 오브젝트에서 찾고, 없으면 실행할 때 붙입니다.")]
+    [SerializeField] private TitleMenu titleMenu;
+    [Tooltip("산소가 다 떨어져 암전된 뒤 이 시간(초)이 지나면 저절로 타이틀로 돌아갑니다. 0이면 트리거를 눌러야 돌아갑니다.")]
+    [SerializeField, Min(0f)] private float failAutoReturnDelay = 8f;
+    [Tooltip("탈출 문구가 나온 뒤 이 시간(초)이 지나면 저절로 타이틀로 돌아갑니다. 0이면 트리거를 눌러야 돌아갑니다.")]
+    [SerializeField, Min(0f)] private float escapeAutoReturnDelay = 20f;
+    [SerializeField] private string returnPrompt = "Pull the trigger to return to title\n(PC: Enter)";
+    [SerializeField] private string returnPromptKorean = "트리거를 당겨 타이틀로\n(PC: Enter)";
+
     [Header("실패 후")]
     [Tooltip("암전이 시작된 뒤(또는 탈출 문구가 나온 뒤) 다시 시작 입력을 받기까지 기다리는 시간(초)입니다.")]
     [SerializeField, Min(0f)] private float restartDelay = 4f;
@@ -73,6 +85,25 @@ public sealed class GameFlowManager : MonoBehaviour
     private Text promptLabel;
     private float failedTime;
     private float restartAllowedTime = float.PositiveInfinity;
+
+    private void Awake()
+    {
+        if (!useTitleMenu)
+            return;
+
+        if (titleMenu == null)
+            titleMenu = GetComponent<TitleMenu>();
+        if (titleMenu == null)
+            titleMenu = gameObject.AddComponent<TitleMenu>(); // 씬을 바꾸지 않도록 실행할 때 붙입니다.
+        titleMenu.Initialize(textSettings, GetViewCamera, titleText);
+        titleMenu.StartRequested += OnMenuStartRequested;
+    }
+
+    private void OnDestroy()
+    {
+        if (titleMenu != null)
+            titleMenu.StartRequested -= OnMenuStartRequested;
+    }
 
     private void OnEnable()
     {
@@ -143,8 +174,21 @@ public sealed class GameFlowManager : MonoBehaviour
         yield return new WaitForSeconds(restartDelay);
 
         if (State == GameState.Escaped && promptLabel != null)
-            promptLabel.text = UiTextSettings.Pick(textSettings, escapePromptKorean, escapePrompt);
+        {
+            promptLabel.text = UseMenu
+                ? UiTextSettings.Pick(textSettings, returnPromptKorean, returnPrompt)
+                : UiTextSettings.Pick(textSettings, escapePromptKorean, escapePrompt);
+        }
+
+        if (UseMenu && escapeAutoReturnDelay > 0f)
+        {
+            yield return new WaitForSeconds(escapeAutoReturnDelay);
+            if (State == GameState.Escaped)
+                Restart();
+        }
     }
+
+    private bool UseMenu => useTitleMenu && titleMenu != null;
 
     private void EnterTitle()
     {
@@ -155,15 +199,32 @@ public sealed class GameFlowManager : MonoBehaviour
             screenFader.SetWorldHidden(true); // 세상은 숨겨서 문구만 보이게 합니다.
         }
 
-        ShowPrompt(true, titleText, UiTextSettings.Pick(textSettings, promptTextKorean, promptText), textColor);
+        if (UseMenu)
+        {
+            ShowPrompt(false);
+            titleMenu.Show();
+        }
+        else
+        {
+            ShowPrompt(true, titleText, UiTextSettings.Pick(textSettings, promptTextKorean, promptText), textColor);
+        }
+
         SetState(GameState.Title);
+    }
+
+    private void OnMenuStartRequested()
+    {
+        if (State == GameState.Title)
+            StartCoroutine(WakeUpRoutine());
     }
 
     private void OnStartPressed(InputAction.CallbackContext context)
     {
         if (State == GameState.Title)
         {
-            StartCoroutine(WakeUpRoutine());
+            // 타이틀 메뉴가 있으면 메뉴의 "게임 시작"으로만 시작합니다(트리거는 메뉴 선택으로 씀).
+            if (!UseMenu)
+                StartCoroutine(WakeUpRoutine());
         }
         else if (State == GameState.Failed && Time.time - failedTime >= restartDelay)
         {
@@ -175,10 +236,18 @@ public sealed class GameFlowManager : MonoBehaviour
         }
     }
 
+    /// <summary>씬을 다시 불러옵니다. 다시 불러오면 Title 상태(타이틀 메뉴)부터 시작합니다.</summary>
     private void Restart()
     {
-        Debug.Log("[게임 흐름] 다시 시작합니다.", this);
+        Debug.Log(UseMenu ? "[게임 흐름] 타이틀로 돌아갑니다." : "[게임 흐름] 다시 시작합니다.", this);
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private IEnumerator FailAutoReturnRoutine()
+    {
+        yield return new WaitForSeconds(failAutoReturnDelay);
+        if (State == GameState.Failed)
+            Restart();
     }
 
     private IEnumerator WakeUpRoutine()
@@ -223,6 +292,8 @@ public sealed class GameFlowManager : MonoBehaviour
         failedTime = Time.time;
         SetLighterLocked(true);
         SetState(GameState.Failed);
+        if (UseMenu && failAutoReturnDelay > 0f)
+            StartCoroutine(FailAutoReturnRoutine());
     }
 
     private void SetState(GameState next)

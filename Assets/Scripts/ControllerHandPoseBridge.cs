@@ -587,6 +587,14 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool stickClick);
         if (CombinationLockPuzzle.SuppressSimulatorThumbstick)
             stickClick = false;
+        // 타이틀 메뉴가 떠 있으면 썸스틱·A/X·B/Y는 메뉴 조작에 쓰므로 손을 옮기지 않습니다.
+        if (TitleMenu.BlocksHandInput)
+        {
+            stick = Vector2.zero;
+            downButton = false;
+            upButton = false;
+            stickClick = false;
+        }
 
         bool resetPressed = downButton && upButton;
         if (resetPressed)
