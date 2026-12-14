@@ -16,6 +16,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [Header("관 경계")]
     [SerializeField] private BoxCollider playArea;
     [SerializeField, Min(0f)] private float boundaryMargin = 0.05f;
+    [Tooltip("손과 든 물체가 양철통 같은 장애물(HandBlockers)을 통과하지 않게 표면에서 멈춥니다.")]
+    [SerializeField] private bool blockObstacles = true;
     [SerializeField, Min(0f)] private float handBoundaryClearance = 0.035f;
     [SerializeField, Min(0f)] private float forearmBoundaryRadius = 0.05f;
 
@@ -1020,7 +1022,26 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             Mathf.Clamp(localPosition.z, minimum.z, maximum.z));
     }
 
+    /// <summary>관 안쪽 경계로 막은 뒤, 양철통 같은 장애물(HandBlockers)에도 손·든 물체가 들어가지 않게 표면에서 멈춥니다.</summary>
     private Vector3 ClampHandPoseToCoffin(bool rightHand, Vector3 desiredWristPosition)
+    {
+        Vector3 result = ClampHandPoseToCoffinBox(rightHand, desiredWristPosition);
+        Transform wrist = rightHand ? rightHandPoseAnchor : leftHandPoseAnchor;
+        if (!blockObstacles || wrist == null || !HandBlockers.HasVolumes)
+            return result;
+
+        for (int i = 0; i < 2; i++)
+        {
+            Vector3 push = HandBlockers.ComputeHandPush(wrist, rightHand, wrist.position, result);
+            if (push == Vector3.zero)
+                break;
+            result = ClampHandPoseToCoffinBox(rightHand, result + push);
+        }
+
+        return result;
+    }
+
+    private Vector3 ClampHandPoseToCoffinBox(bool rightHand, Vector3 desiredWristPosition)
     {
         if (playArea == null)
             return desiredWristPosition;

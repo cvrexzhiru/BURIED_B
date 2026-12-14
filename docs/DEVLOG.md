@@ -1,5 +1,22 @@
 # 개발 로그
 
+## 2026-12-14 (5) — [step9] 손·든 물체가 양철통을 통과하지 않게 (2단계) [PC 검증 필요] [VR 검증 필요]
+
+- 브랜치: feature/step9-tincan
+- 1단계 확인(Meta XR Simulator, Editor.log): 타이틀 메뉴 Y/H·T로 게임 시작, 체인 생성(고리 4개·6.6cm), 탈출까지 진행됨.
+- HandBlockers(새, 정적 클래스): 장애물 상자 목록과 밀어내기 계산. 손목·손바닥·손가락 마디(IndexA_L 등 뼈 이름)와 든 물체 Collider 표면 점(상자는 긴 축을 3cm 간격으로)을 손목 이동량만큼 옮겨 검사하고, 상자 안에 들어간 점을 직전 위치가 있던 면 쪽으로 꺼낸다(반대편으로 튀어 넘어가지 않게). 최대 4번 반복. 필요한 보정이 20cm를 넘으면(실제 손이 깊이 들어감) 통과시킨다(사용자 결정).
+- TinCanBlocker(새): 씬을 불러올 때마다(타이틀 복귀 포함) HandBlockers가 양철통에 붙인다(씬 변경 없음). 몸체 벽 5장을 합친 꽉 찬 상자 + 바닥 뚜껑·걸쇠·자물쇠 상자를 등록. 뚜껑은 열릴 때 Collider가 꺼지면 빠지고, 떨어진 자물쇠(통에서 분리)도 빠진다. 여유 1cm·통과 깊이 20cm는 Inspector(실행 중)에서 조절.
+- ControllerHandPoseBridge(VR): 손목 목표를 관 안으로 제한한 뒤 HandBlockers 보정을 더하고 다시 관 안으로 제한(`blockObstacles`, 기본 켬).
+- PcSimulatorHandControls(PC): 관 경계 보정(ClampHandPoseToCoffinBox) 뒤 HandBlockers 보정 → 다시 관 경계(최대 2번)(`blockObstacles`, 기본 켬).
+- LighterInteractionController: 쥘 때 HandBlockers.SetHeld(손목, 물체 Collider), 놓을 때 ClearHeld. 라이터·망치 모두 같은 컴포넌트라 함께 적용.
+- 로그: `[통 막기] 양철통 장애물 n개 등록…`, `[통 막기] 오른손(물체 든 채)이 양철통에 닿아 표면에서 멈춤…`(손마다 한 번), `[통 막기] …통과시킵니다`.
+- 한계: 든 물체 위치는 직전 프레임 자세 기준(1프레임 늦음). 망치를 빠르게 휘두를 때 한 프레임에 통을 건너뛰면 막지 못할 수 있음. 체인은 장애물에 넣지 않음.
+- 확인하지 못한 것: 컴파일, 시뮬레이터·PC 동작.
+- 다음 할 일: 2단계 확인·커밋 → 3단계 흔들림.
+- 자동 점검(사용자 요청 "작업 중 테스트를 AI가 해 줄 수 있게", 방법 1 선택): 에디터 전용 DevSelfTests + 메뉴 `BURIED > 자동 점검 > 1. 양철통 막기 (Play 중)`. 손을 실제로 움직이지 않고 실제 양철통·손가락 뼈로 한 프레임 안에 계산해 `[자동 점검] 통과/실패 — …` 줄과 `결과: n개 중 m개 통과`를 남긴다(실패가 있으면 경고). AI는 Editor.log에서 읽어 판정한다.
+  - 점검 내용(양손): 장애물 등록, 손가락 뼈 15개 이상, 옆 4방향·아래에서 멀리서는 막지 않음 / 3cm 들어가면 표면에서 멈춤 / 12cm 들어가도 들어온 쪽으로 꺼냄 / 통을 완전히 지나면 막지 않음, 라이터 크기·망치 크기 막대를 든 채 물체 끝에서 먼저 멈춤·뚫지 않음, 자물쇠 쪽에서 멈춰도 안내 거리(10cm) 안. 25cm 결과는 참고 줄.
+  - HandBlockers에 점검용 ComputeHandPushCore(로그 없음, 직전 손목 위치 지정)·MinDistanceTo·TryGetHeld·ActiveVolumeCount·BoneCount 추가. TinCanBlocker에 몸체 상자 정보(BodyTransform·BodyCenter·BodySize) 추가.
+
 ## 2026-12-14 (4) — [step9] 양철통 체인이 관 뚜껑을 뚫지 않게 (1단계) [PC 검증 필요] [VR 검증 필요]
 
 - 브랜치: feature/step9-tincan (feature/step9-title-menu에서 만듦)

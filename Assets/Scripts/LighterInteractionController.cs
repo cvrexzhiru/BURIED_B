@@ -921,6 +921,7 @@ public sealed class LighterInteractionController : MonoBehaviour
 #endif
         heldObjectBoundaryManagedByPc = PcSimulatorHandControls.RegisterHeldObjectBoundary(
             hand.MotionAnchor, lighterColliders);
+        HandBlockers.SetHeld(hand.MotionAnchor, lighterColliders); // 양철통 등 장애물에 든 물체도 닿지 않게(손째로 밀어냄)
 
         Vector3 colliderCenter = gripCollider != null ? GetColliderCenterWorld(gripCollider) : transform.position;
         if (logDiagnostics)
@@ -1045,6 +1046,7 @@ public sealed class LighterInteractionController : MonoBehaviour
         }
         LogReleasePoseDiagnostic("해제 입력 직전", releasedHand.MotionAnchor);
         PcSimulatorHandControls.UnregisterHeldObjectBoundary(releasedHand.MotionAnchor);
+        HandBlockers.ClearHeld(releasedHand.MotionAnchor);
         heldObjectBoundaryManagedByPc = false;
         Vector3 releasePosition = transform.position;
         Quaternion releaseRotation = transform.rotation;
