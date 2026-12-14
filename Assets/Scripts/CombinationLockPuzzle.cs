@@ -15,6 +15,8 @@ using UnityEngine.XR;
 ///    PC: 번호판이 열리면 커서가 풀려 마우스로 화살표를 클릭합니다. B 키로 닫습니다.
 /// 3) 숫자가 비밀번호와 같아지면 자물쇠가 풀리고 바닥 뚜껑이 열린 뒤 안에 든 망치가 떨어집니다.
 /// 비밀번호는 codeSource(ShapeCodeClues)가 있으면 판마다 새로 만든 번호를 씁니다.
+/// 세 자리를 모두 한 번 이상 바꾼 뒤 잠시(wrongCheckDelay) 그대로 두었는데 번호가 틀리면,
+/// 번호판이 빨갛게 깜박이며 흔들리고 '덜컹' 소리와 짧은 진동 두 번으로 틀렸다고 알려 줍니다.
 /// 판정은 손 보정(ControllerHandPoseBridge 32000)·쥐기(34000) 뒤에 하도록 LateUpdate에서 합니다.
 /// </summary>
 [DefaultExecutionOrder(34500)]
@@ -83,6 +85,22 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [Tooltip("누를 때 컨트롤러 진동 세기(0이면 끔)")]
     [SerializeField, Range(0f, 1f)] private float hapticAmplitude = 0.5f;
 
+    [Header("틀린 번호 알림")]
+    [Tooltip("세 자리를 모두 바꾼 뒤 번호가 틀리면 알려 줍니다.")]
+    [SerializeField] private bool wrongFeedback = true;
+    [Tooltip("마지막으로 숫자를 바꾼 뒤 이 시간(초) 동안 그대로면 번호를 맞춰 봅니다.")]
+    [SerializeField, Range(0.3f, 4f)] private float wrongCheckDelay = 1.5f;
+    [Tooltip("빨갛게 깜박이며 흔들리는 시간(초)")]
+    [SerializeField, Range(0.2f, 2f)] private float wrongFlashTime = 0.6f;
+    [Tooltip("번호판이 좌우로 흔들리는 폭(m)")]
+    [SerializeField, Range(0f, 0.03f)] private float wrongShakeDistance = 0.006f;
+    [Tooltip("틀렸을 때 진동 세기(0이면 끔, VR만)")]
+    [SerializeField, Range(0f, 1f)] private float wrongHaptic = 0.35f;
+    [Tooltip("틀렸을 때 '덜컹' 소리 크기(0이면 끔)")]
+    [SerializeField, Range(0f, 1f)] private float wrongSoundVolume = 0.6f;
+    [Tooltip("비워 두면 실행할 때 자물쇠가 덜컹거리는 소리를 만들어 씁니다.")]
+    [SerializeField] private AudioClip wrongClip;
+
     [Header("문구 ({0}은 버튼 이름)")]
     [SerializeField, TextArea] private string approachVrKorean = "{0} 버튼을 눌러 자물쇠를 확인하세요";
     [SerializeField, TextArea] private string approachVrEnglish = "Press {0} to check the lock";
@@ -96,6 +114,8 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     [SerializeField] private string titleEnglish = "CODE";
     [SerializeField] private string openedKorean = "열렸다!";
     [SerializeField] private string openedEnglish = "OPEN";
+    [SerializeField] private string wrongKorean = "틀렸다";
+    [SerializeField] private string wrongEnglish = "WRONG";
 
     /// <summary>PC 번호판이 열려 있어 마우스 클릭을 번호판이 쓰는 중입니다(쥐기 클릭을 막는 데 씀).</summary>
     public static bool CapturesPcPointer { get; private set; }
@@ -129,6 +149,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private static readonly Color DigitSelectedColor = new Color(0.36f, 0.3f, 0.16f, 1f);
     private static readonly Color TextColor = new Color(0.92f, 0.9f, 0.84f, 1f);
     private static readonly Color OpenedColor = new Color(0.45f, 0.95f, 0.55f, 1f);
+    private static readonly Color WrongColor = new Color(1f, 0.32f, 0.28f, 1f);
 
     private sealed class ArrowButton
     {
@@ -170,6 +191,14 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
     private float nextStickRepeat;
     private bool stickHorizontalHeld;
     private bool buttonsWaitRelease;
+    // 틀린 번호 알림
+    private readonly bool[] touchedColumns = new bool[3];
+    private bool wrongCheckPending;
+    private float lastDigitChangeTime;
+    private XRNode lastInputNode = XRNode.RightHand;
+    private Coroutine wrongRoutine;
+    private Vector3 wrongBasePosition;
+    private AudioSource lockAudio;
     private readonly List<ArrowButton> arrows = new List<ArrowButton>();
     private GameObject reticle;
 
@@ -482,6 +511,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
 
     private void ClosePanel(string reason)
     {
+        StopWrongFeedback();
         if (panel != null)
             panel.SetVisible(false);
         if (state == PuzzleState.PanelOpen)
@@ -542,6 +572,164 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
             if (digitBacks[i] != null)
                 digitBacks[i].color = xr && i == selectedColumn ? DigitSelectedColor : DigitBackColor;
         }
+
+        UpdateWrongCheck(xr);
+    }
+
+    /// <summary>
+    /// 세 자리를 모두 한 번 이상 바꾼 뒤, 마지막 변경 후 wrongCheckDelay 동안 그대로인데 번호가 틀리면 알립니다.
+    /// 한 번 알린 뒤에는 숫자를 다시 바꿔야 다음 확인을 합니다.
+    /// </summary>
+    private void UpdateWrongCheck(bool xr)
+    {
+        if (!wrongFeedback || !wrongCheckPending || state != PuzzleState.PanelOpen)
+            return;
+        if (!touchedColumns[0] || !touchedColumns[1] || !touchedColumns[2])
+            return;
+        if (Time.unscaledTime - lastDigitChangeTime < wrongCheckDelay)
+            return;
+
+        wrongCheckPending = false;
+        if (IsAnswer())
+            return;
+
+        Debug.Log($"[자물쇠] 틀린 번호 {DigitsString()} — 번호판을 깜박입니다.", this);
+        StopWrongFeedback();
+        wrongRoutine = StartCoroutine(WrongRoutine(xr));
+    }
+
+    private IEnumerator WrongRoutine(bool xr)
+    {
+        Transform root = panel.Root.transform;
+        wrongBasePosition = root.position;
+        Vector3 basePosition = wrongBasePosition;
+        Vector3 side = root.right;
+        titleText.text = UiTextSettings.Pick(textSettings, wrongKorean, wrongEnglish);
+        titleText.color = WrongColor;
+        PlayWrongSound();
+        if (xr && wrongHaptic > 0f)
+            StartCoroutine(WrongHapticRoutine());
+
+        float start = Time.unscaledTime;
+        while (Time.unscaledTime - start < wrongFlashTime && state == PuzzleState.PanelOpen)
+        {
+            float t = (Time.unscaledTime - start) / wrongFlashTime;
+            // 0.15초 간격으로 빨강/원래 색을 오가며 깜박이고, 흔들림은 점점 잦아듭니다.
+            bool red = Mathf.FloorToInt((Time.unscaledTime - start) / 0.15f) % 2 == 0;
+            foreach (Text digitText in digitTexts)
+            {
+                if (digitText != null)
+                    digitText.color = red ? WrongColor : TextColor;
+            }
+
+            root.position = basePosition + side * (Mathf.Sin(t * Mathf.PI * 10f) * wrongShakeDistance * (1f - t));
+            yield return null;
+        }
+
+        root.position = basePosition;
+        wrongRoutine = null;
+        if (state == PuzzleState.PanelOpen)
+            RestorePanelColors();
+    }
+
+    private IEnumerator WrongHapticRoutine()
+    {
+        Haptic(lastInputNode, wrongHaptic / Mathf.Max(0.01f, hapticAmplitude));
+        yield return new WaitForSecondsRealtime(0.14f);
+        Haptic(lastInputNode, wrongHaptic / Mathf.Max(0.01f, hapticAmplitude));
+    }
+
+    /// <summary>틀린 번호 알림을 멈추고 번호판 색을 되돌립니다(맞는 번호·닫기·숫자 변경 시).</summary>
+    private void StopWrongFeedback()
+    {
+        if (wrongRoutine == null)
+            return;
+        StopCoroutine(wrongRoutine);
+        wrongRoutine = null;
+        if (panel != null)
+            panel.Root.transform.position = wrongBasePosition; // 흔들리던 자리에서 원래 자리로
+        if (state == PuzzleState.PanelOpen)
+            RestorePanelColors();
+    }
+
+    private void RestorePanelColors()
+    {
+        if (titleText != null)
+        {
+            titleText.text = UiTextSettings.Pick(textSettings, titleKorean, titleEnglish);
+            titleText.color = TextColor;
+        }
+
+        foreach (Text digitText in digitTexts)
+        {
+            if (digitText != null)
+                digitText.color = TextColor;
+        }
+    }
+
+    private bool IsAnswer() => digits[0] == answer[0] && digits[1] == answer[1] && digits[2] == answer[2];
+
+    private void PlayWrongSound()
+    {
+        if (wrongSoundVolume <= 0f)
+            return;
+        if (wrongClip == null)
+            wrongClip = MakeRattleClip();
+        if (lockAudio == null)
+        {
+            lockAudio = gameObject.AddComponent<AudioSource>();
+            lockAudio.playOnAwake = false;
+            lockAudio.spatialBlend = 1f;
+            lockAudio.minDistance = 0.3f;
+            lockAudio.maxDistance = 4f;
+            lockAudio.rolloffMode = AudioRolloffMode.Linear;
+        }
+
+        lockAudio.PlayOneShot(wrongClip, wrongSoundVolume);
+    }
+
+    /// <summary>쇠 자물쇠를 당겼을 때 걸리는 '덜컹' 두 번을 만듭니다(금속 울림 + 짧은 잡음).</summary>
+    private static AudioClip MakeRattleClip()
+    {
+        const int rate = 44100;
+        const float seconds = 0.38f;
+        int count = Mathf.CeilToInt(seconds * rate);
+        var data = new float[count];
+        var random = new System.Random(37);
+        float[] hitTimes = { 0f, 0.11f };
+        float[] hitGains = { 1f, 0.7f };
+        float[] freqs = { 190f, 520f, 1340f, 2410f };
+        float[] amps = { 0.5f, 0.35f, 0.22f, 0.12f };
+        float[] decays = { 28f, 40f, 60f, 80f };
+        float low = 0f, max = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            float time = i / (float)rate;
+            float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+            low += (noise - low) * 0.2f;
+            float sample = 0f;
+            for (int h = 0; h < hitTimes.Length; h++)
+            {
+                float t = time - hitTimes[h];
+                if (t < 0f)
+                    continue;
+                float hit = low * 2.5f * Mathf.Exp(-t * 120f);
+                for (int k = 0; k < freqs.Length; k++)
+                    hit += amps[k] * Mathf.Sin(2f * Mathf.PI * freqs[k] * t + k) * Mathf.Exp(-t * decays[k]);
+                sample += hit * hitGains[h] * Mathf.Clamp01(t / 0.002f);
+            }
+
+            data[i] = sample;
+            max = Mathf.Max(max, Mathf.Abs(sample));
+        }
+
+        float gain = max > 0f ? 0.9f / max : 1f;
+        for (int i = 0; i < count; i++)
+            data[i] *= gain;
+
+        AudioClip clip = AudioClip.Create("LockRattle_Generated", count, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
     }
 
     /// <summary>VR: 썸스틱 좌우로 자리를 고르고, A/X(▲)·B/Y(▼) 버튼이나 썸스틱 위아래로 숫자를 바꿉니다(누르고 있으면 반복).</summary>
@@ -618,6 +806,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
         {
             if (arrow.column == column && arrow.delta == delta)
             {
+                lastInputNode = node;
                 Press(arrow);
                 Haptic(node);
                 return;
@@ -682,6 +871,7 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
             Press(target);
             probe.armed = false; // 한 번 누르면 손가락을 앞으로 뺐다가 다시 눌러야 합니다.
             probe.nextPokeTime = Time.unscaledTime + pokeCooldown;
+            lastInputNode = probe.node;
             Haptic(probe.node);
         }
 
@@ -750,16 +940,22 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
 
         digits[arrow.column] = (digits[arrow.column] + arrow.delta + 10) % 10;
         selectedColumn = arrow.column;
+        touchedColumns[arrow.column] = true;
+        wrongCheckPending = true;
+        lastDigitChangeTime = Time.unscaledTime;
+        StopWrongFeedback();
         arrow.flashUntil = Time.unscaledTime + 0.15f;
         RefreshDigits();
         Debug.Log($"[자물쇠] {arrow.column + 1}번째 숫자 {(arrow.delta > 0 ? "▲" : "▼")} → {DigitsString()}", this);
 
-        if (digits[0] == answer[0] && digits[1] == answer[1] && digits[2] == answer[2])
+        if (IsAnswer())
             StartCoroutine(UnlockRoutine());
     }
 
     private IEnumerator UnlockRoutine()
     {
+        StopWrongFeedback();
+        wrongCheckPending = false;
         state = PuzzleState.Unlocking;
         CapturesPcPointer = false;
         SuppressSimulatorPrimaryButton = false;
