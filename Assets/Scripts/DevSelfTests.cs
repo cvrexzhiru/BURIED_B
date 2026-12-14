@@ -193,6 +193,116 @@ public static class DevSelfTests
         Finish(null);
     }
 
+    /// <summary>step10: 소리·효과가 붙어 있고, 소리가 만들어지고, 스파크·부스러기가 실제로 뿌려지는지 점검합니다.</summary>
+    public static void RunSoundFxTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 소리·효과 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다.");
+            return;
+        }
+
+        Check(BuriedFx.MaterialsAvailable, "효과 재질 3개가 Resources/BuriedFx에 있음(빌드에도 포함됨)", "");
+
+        // 라이터
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>();
+        LighterIgnitionFx lighterFx = lighter != null ? lighter.GetComponent<LighterIgnitionFx>() : null;
+        Check(lighterFx != null, "라이터에 점화 연출(LighterIgnitionFx)이 붙음", lighter != null ? lighter.name : "라이터 없음");
+        CheckClip(LighterIgnitionFx.GeneratedStrike, "라이터 '칙' 소리");
+        CheckClip(LighterIgnitionFx.GeneratedIgnite, "라이터 '훅' 소리");
+        CheckClip(LighterIgnitionFx.GeneratedBurn, "불 타는 소리(반복)");
+        if (lighter != null)
+            Check(lighter.IgnitionDuration > 0.1f && lighter.IgnitionDuration < 0.6f, "버튼을 누르고 불이 붙기까지 시간", $"{lighter.IgnitionDuration:F2}초");
+        if (lighterFx != null)
+        {
+            Check(lighterFx.BurnSource != null && lighterFx.BurnSource.clip != null && lighterFx.BurnSource.loop,
+                "불 타는 소리 AudioSource가 반복 재생으로 준비됨", "");
+            lighterFx.PlayStrike(0);
+            int sparkCount = lighterFx.Sparks != null ? lighterFx.Sparks.particleCount : 0;
+            Check(sparkCount > 0, "부싯돌을 돌리면 스파크가 튐", $"{sparkCount}개");
+            if (lighterFx.Sparks != null)
+                Check(lighterFx.Sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial != null, "스파크 재질 있음", "");
+        }
+
+        // 관 부스러기
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        CoffinHitDebris debris = coffin != null ? coffin.GetComponent<CoffinHitDebris>() : null;
+        Check(debris != null, "관에 부스러기 연출(CoffinHitDebris)이 붙음", coffin != null ? coffin.name : "관 없음");
+        if (debris != null)
+        {
+            debris.Burst(coffin.LidCenter, 10, 5);
+            int chips = debris.Chips != null ? debris.Chips.particleCount : 0;
+            int dust = debris.Dust != null ? debris.Dust.particleCount : 0;
+            Check(chips >= 10 && dust >= 5, "타격하면 나무 조각·먼지가 뿌려짐", $"조각 {chips}개, 먼지 {dust}개");
+            if (debris.FloorPlane != null && coffin.CoffinInterior != null)
+            {
+                float height = Vector3.Dot(coffin.LidCenter - debris.FloorPlane.position, coffin.CoffinInterior.transform.up);
+                Check(height > 0.15f, "조각이 떨어질 바닥 판이 뚜껑 아래(관 바닥)에 있음", $"뚜껑~바닥 {Cm(height)}");
+            }
+
+            if (debris.Chips != null)
+            {
+                ParticleSystem.CollisionModule collision = debris.Chips.collision;
+                Check(collision.enabled && collision.planeCount > 0, "나무 조각이 바닥 판과 부딪힘", $"판 {collision.planeCount}개");
+                Check(debris.Chips.GetComponent<ParticleSystemRenderer>().sharedMaterial != null, "나무 조각 재질 있음", "");
+                debris.Chips.Clear();
+            }
+
+            if (debris.Dust != null)
+                debris.Dust.Clear();
+        }
+
+        // 양철통
+        TinCanClack clack = Object.FindFirstObjectByType<TinCanClack>();
+        Check(clack != null && clack.IsConnected, "양철통 '탁' 소리가 흔들림(TinCanSway.Hit)에 연결됨",
+            clack == null ? "TinCanClack 없음" : (clack.IsConnected ? "연결" : "흔들림 없음"));
+        CheckClip(TinCanClack.Generated, "양철통 '탁' 소리");
+
+        // 분위기 소리
+        AmbientSoundscape ambient = Object.FindFirstObjectByType<AmbientSoundscape>();
+        Check(ambient != null, "분위기 소리(AmbientSoundscape)가 붙음", "");
+        CheckClip(AmbientSoundscape.GeneratedInhale, "들숨 소리");
+        CheckClip(AmbientSoundscape.GeneratedExhale, "날숨 소리");
+        CheckClip(AmbientSoundscape.GeneratedHeart, "심장 소리");
+        if (ambient != null)
+        {
+            Check(ambient.BreathPeriod(1f) > ambient.BreathPeriod(0.1f), "산소가 줄면 숨이 빨라짐",
+                $"산소 100% {ambient.BreathPeriod(1f):F1}초 → 10% {ambient.BreathPeriod(0.1f):F1}초");
+            float bpm25 = ambient.HeartbeatBpm(0.25f);
+            float bpm10 = ambient.HeartbeatBpm(0.1f);
+            Check(ambient.HeartbeatBpm(0.5f) <= 0f && bpm25 > 0f && bpm10 > bpm25, "산소 30% 아래부터 심장 소리, 줄수록 빨라짐",
+                $"50% 없음, 25% {bpm25:F0}회/분, 10% {bpm10:F0}회/분");
+        }
+
+        // 모든 새 소리가 설정 음량을 따르는지
+        int ignoring = 0;
+        int sources = 0;
+        foreach (Component host in new Component[] { lighterFx, debris, clack, ambient })
+        {
+            if (host == null)
+                continue;
+            foreach (AudioSource s in host.GetComponents<AudioSource>())
+            {
+                sources++;
+                if (s.ignoreListenerVolume)
+                    ignoring++;
+            }
+        }
+
+        Check(sources > 0 && ignoring == 0, "새 소리가 모두 설정 음량(AudioListener)을 따름", $"AudioSource {sources}개 중 무시 {ignoring}개");
+        Finish(null);
+    }
+
+    private static void CheckClip(AudioClip clip, string label)
+    {
+        Check(clip != null && clip.length > 0.02f && clip.samples > 0, $"{label} 만들어짐",
+            clip != null ? $"{clip.length:F2}초" : "없음");
+    }
+
     private static Vector3 CurrentTilt(TinCanSway sway)
     {
         sway.GetState(out Vector3 tilt, out _);

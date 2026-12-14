@@ -29,4 +29,16 @@ public static class BuriedSelfTestMenu
 
         DevSelfTests.RunTinCanSwayTests();
     }
+
+    [MenuItem("BURIED/자동 점검/3. 소리·효과 (Play 중)")]
+    private static void RunSoundFx()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunSoundFxTests();
+    }
 }
