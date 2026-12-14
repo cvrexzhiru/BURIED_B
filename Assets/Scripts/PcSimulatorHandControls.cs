@@ -18,6 +18,10 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField, Min(0f)] private float boundaryMargin = 0.05f;
     [Tooltip("손과 든 물체가 양철통 같은 장애물(HandBlockers)을 통과하지 않게 표면에서 멈춥니다.")]
     [SerializeField] private bool blockObstacles = true;
+    [Tooltip("시작 손 자세가 양철통 같은 장애물과 겹치면, 키로 손을 움직이기 전까지 그만큼 손 시작 위치를 옮깁니다(손이 계속 통을 미는 것처럼 계산되지 않게).")]
+    [SerializeField] private bool resolveRestOverlap = true;
+    private bool leftHandMovedByUser;
+    private bool rightHandMovedByUser;
     [SerializeField, Min(0f)] private float handBoundaryClearance = 0.035f;
     [SerializeField, Min(0f)] private float forearmBoundaryRadius = 0.05f;
 
@@ -675,6 +679,20 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         Vector3 desiredWorldPosition = baseWorldPosition + playArea.transform.TransformVector(requestedOffset);
         Vector3 clampedWorldPosition = ClampHandPoseToCoffin(rightHand, desiredWorldPosition);
+
+        // 시작 손 자세가 장애물(양철통)과 겹치면, 사용자가 키로 손을 움직이기 전까지는 겹친 만큼 시작 위치 자체를 옮깁니다.
+        // 그러지 않으면 매 프레임 손이 통을 미는 것으로 계산되어 통이 계속 기울어 있습니다.
+        if (resolveRestOverlap && blockObstacles && !(rightHand ? rightHandMovedByUser : leftHandMovedByUser))
+        {
+            Vector3 obstaclePart = clampedWorldPosition - ClampHandPoseToCoffinBox(rightHand, desiredWorldPosition);
+            if (obstaclePart.sqrMagnitude > 1e-8f)
+            {
+                movementOffset += playArea.transform.InverseTransformVector(obstaclePart);
+                if (obstaclePart.sqrMagnitude > 0.0001f)
+                    Debug.Log($"[통 막기] PC 시작 {(rightHand ? "오른손" : "왼손")} 자세가 양철통과 겹쳐 시작 위치를 {obstaclePart.magnitude * 100f:F1}cm 옮겼습니다.", this);
+            }
+        }
+
         Vector3 requestedWorldMove = desiredWorldPosition - wristBefore;
         Vector3 boundaryCorrection = clampedWorldPosition - desiredWorldPosition;
         Vector3 actualWorldMove = clampedWorldPosition - wristBefore;
@@ -745,6 +763,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         leftMovementOffset = Vector3.zero;
         rightMovementOffset = Vector3.zero;
+        leftHandMovedByUser = false;
+        rightHandMovedByUser = false;
         leftCollisionOffset = Vector3.zero;
         rightCollisionOffset = Vector3.zero;
         leftAppliedOffsetWorld = Vector3.zero;
@@ -802,10 +822,12 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         if (rightHand)
         {
             rightMovementOffset += localDelta;
+            rightHandMovedByUser = true;
         }
         else
         {
             leftMovementOffset += localDelta;
+            leftHandMovedByUser = true;
         }
     }
 

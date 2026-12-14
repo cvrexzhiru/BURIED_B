@@ -70,6 +70,15 @@ public static class HandBlockers
     private static readonly HashSet<Transform> LoggedBlocked = new HashSet<Transform>();
     private static readonly HashSet<Transform> LoggedPassThrough = new HashSet<Transform>();
 
+    /// <summary>
+    /// 손·든 물체가 장애물을 밀었을 때(실제 손 보정 때만, 자동 점검 계산은 제외) 알립니다.
+    /// (장애물 주인, 가장 깊이 들어간 점, 꺼낸 이동량). 통 흔들림(TinCanSway)이 받습니다.
+    /// </summary>
+    public static event System.Action<object, Vector3, Vector3> Contact;
+
+    private static object contactOwner;
+    private static Vector3 contactPoint;
+
     /// <summary>켜져 있는 장애물이 하나라도 있으면 true</summary>
     public static bool HasVolumes => Volumes.Count > 0;
 
@@ -82,6 +91,7 @@ public static class HandBlockers
         LoggedBlocked.Clear();
         LoggedPassThrough.Clear();
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        Contact = null;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -98,8 +108,12 @@ public static class HandBlockers
         LoggedPassThrough.Clear();
         foreach (HangingTinCanController can in Object.FindObjectsByType<HangingTinCanController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (can.gameObject.scene == scene && can.GetComponent<TinCanBlocker>() == null)
+            if (can.gameObject.scene != scene)
+                continue;
+            if (can.GetComponent<TinCanBlocker>() == null)
                 can.gameObject.AddComponent<TinCanBlocker>();
+            if (can.GetComponent<TinCanSway>() == null)
+                can.gameObject.AddComponent<TinCanSway>();
         }
     }
 
@@ -156,8 +170,11 @@ public static class HandBlockers
             return Vector3.zero;
         }
 
+        if (push != Vector3.zero)
+            Contact?.Invoke(contactOwner, contactPoint, push);
+
         if (push != Vector3.zero && LoggedBlocked.Add(wrist))
-            Debug.Log($"[통 막기] {(rightHand ? "오른손" : "왼손")}{(Held.ContainsKey(wrist) ? "(물체 든 채)" : "")}이 양철통에 닿아 표면에서 멈춤 (보정 {push.magnitude * 100f:F1}cm, 이 안내는 손마다 한 번)");
+            Debug.Log($"[통 막기] {(rightHand ? "오른손" : "왼손")}{(Held.ContainsKey(wrist) ? "(물체 든 채)" : "")}이 양철통에 닿아 표면에서 멈춤 (보정 {push.magnitude * 100f:F1}cm, 손목 목표={wristTarget:F3}, 닿은 점={contactPoint:F3}, 이 안내는 손마다 한 번)");
         return push;
     }
 
@@ -318,10 +335,13 @@ public static class HandBlockers
     private static Vector3 ComputePush()
     {
         Vector3 total = Vector3.zero;
+        contactOwner = null;
         for (int iteration = 0; iteration < Iterations; iteration++)
         {
             Vector3 best = Vector3.zero;
             float bestSqr = 0f;
+            object bestOwner = null;
+            Vector3 bestPoint = Vector3.zero;
             for (int i = 0; i < PointBuffer.Count; i++)
             {
                 Vector3 p = PointBuffer[i] + total;
@@ -336,6 +356,8 @@ public static class HandBlockers
                         {
                             bestSqr = sqr;
                             best = delta;
+                            bestOwner = v.owner;
+                            bestPoint = p;
                         }
                     }
                 }
@@ -343,6 +365,12 @@ public static class HandBlockers
 
             if (bestSqr <= 0f)
                 break;
+            if (iteration == 0)
+            {
+                contactOwner = bestOwner;
+                contactPoint = bestPoint;
+            }
+
             total += best;
         }
 

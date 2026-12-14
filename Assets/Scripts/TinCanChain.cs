@@ -49,6 +49,9 @@ public sealed class TinCanChain : MonoBehaviour
 
     public bool IsReady => holder != null;
 
+    /// <summary>관 내부 영역(통 흔들림이 관 벽 검사에 씀)</summary>
+    public BoxCollider CoffinInterior => coffinInterior;
+
     private void Awake()
     {
         Build();

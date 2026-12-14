@@ -46,6 +46,7 @@ public static class DevSelfTests
 
         Transform body = blocker.BodyTransform;
         Vector3 center = body.TransformPoint(blocker.BodyCenter);
+        Report.AppendLine($"{Tag} 참고 — 통 가운데={center:F3}, 왼손목={(hands.LeftHandPoseAnchor != null ? hands.LeftHandPoseAnchor.position.ToString("F3") : "-")}, 오른손목={(hands.RightHandPoseAnchor != null ? hands.RightHandPoseAnchor.position.ToString("F3") : "-")}");
         // 몸체 로컬 z가 위쪽(모델이 X축 -90도 회전), x·y가 옆면입니다.
         var directions = new List<(string name, Vector3 dir)>
         {
@@ -91,6 +92,117 @@ public static class DevSelfTests
         }
 
         Finish(null);
+    }
+
+    /// <summary>3단계: 통 흔들림을 시간을 앞당겨 계산해 점검합니다(한 프레임 안, 끝나면 제자리로 되돌림).</summary>
+    public static void RunTinCanSwayTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 양철통 흔들림 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다.");
+            return;
+        }
+
+        TinCanSway sway = Object.FindFirstObjectByType<TinCanSway>();
+        TinCanBlocker blocker = sway != null ? sway.GetComponent<TinCanBlocker>() : null;
+        TinCanChain chain = sway != null ? sway.GetComponent<TinCanChain>() : null;
+        Check(sway != null && sway.IsReady, "통 흔들림(TinCanSway)이 붙어 준비됨", sway != null ? "있음" : "없음");
+        if (sway == null || !sway.IsReady || blocker == null || blocker.BodyTransform == null)
+        {
+            Finish("흔들림 컴포넌트나 몸체 정보가 없어 나머지를 건너뜁니다(Play 직후라면 한 프레임 뒤 다시 실행).");
+            return;
+        }
+
+        Transform body = blocker.BodyTransform;
+        Vector3 up = chain != null && chain.CoffinInterior != null ? chain.CoffinInterior.transform.up : Vector3.up;
+        Vector3 center = body.TransformPoint(blocker.BodyCenter);
+        float pivotAbove = Vector3.Dot(sway.Pivot - body.position, up);
+        Check(pivotAbove > 0.03f && pivotAbove < 0.15f, "흔들림 축이 통 윗면 위(천장 판)에 있음", $"통 윗면 위 {Cm(pivotAbove)}");
+        Check(sway.FitsInside(Vector3.zero), "제자리에서 관 벽·뚜껑 안에 있음", "");
+
+        sway.GetState(out Vector3 savedTilt, out Vector3 savedVelocity);
+        const float dt = 1f / 60f;
+        try
+        {
+            var directions = new List<(string name, Vector3 dir)>
+            {
+                ("옆(+x)", body.TransformDirection(Vector3.right).normalized),
+                ("옆(-x)", body.TransformDirection(Vector3.left).normalized),
+                ("옆(+y)", body.TransformDirection(Vector3.up).normalized),
+                ("옆(-y)", body.TransformDirection(Vector3.down).normalized),
+            };
+            Vector3 half = Vector3.Scale(blocker.BodySize * 0.5f, body.lossyScale);
+            float reach = Mathf.Max(Mathf.Abs(half.x), Mathf.Abs(half.y));
+
+            foreach ((string name, Vector3 dir) in directions)
+            {
+                // 손이 dir 쪽에서 1cm 겹쳐 0.5초 동안 누름 → 통이 손 반대쪽으로 기울고, 놓으면 1.5초 안에 잦아듦
+                sway.SetState(Vector3.zero, Vector3.zero);
+                Vector3 contact = center + dir * reach;
+                Vector3 pushInto = -dir * 0.01f;
+                bool alwaysInside = true;
+                float maxSeen = 0f;
+                for (int i = 0; i < 30; i++)
+                {
+                    sway.Step(dt, pushInto, contact);
+                    alwaysInside &= sway.FitsInside(CurrentTilt(sway));
+                    maxSeen = Mathf.Max(maxSeen, sway.CurrentAngle);
+                }
+
+                Vector3 moved = Quaternion.AngleAxis(sway.CurrentAngle, SafeAxis(sway)) * (center - sway.Pivot) + sway.Pivot - center;
+                float away = Vector3.Dot(moved, -dir);
+                bool nearWall = maxSeen < 0.5f; // 관 벽 쪽은 거의 못 기울어짐(정상)
+                Check(nearWall || (away > 0f && maxSeen <= sway.MaxAngle + 0.01f),
+                    $"{name}에서 1cm 누르면 손 반대쪽으로 기울어짐",
+                    nearWall ? $"관 벽에 막혀 {maxSeen:F1}도(벽 쪽이라 정상)" : $"최대 {maxSeen:F1}도, 통 가운데 {Cm(away)} 밀림");
+
+                for (int i = 0; i < Mathf.CeilToInt(sway.SettleTime / dt); i++)
+                {
+                    sway.Step(dt, Vector3.zero, Vector3.zero);
+                    alwaysInside &= sway.FitsInside(CurrentTilt(sway));
+                }
+
+                Check(sway.CurrentAngle < Mathf.Max(1f, maxSeen * 0.15f), $"{name}: 놓으면 {sway.SettleTime:F1}초 안에 잦아듦", $"남은 기울기 {sway.CurrentAngle:F2}도");
+                Check(alwaysInside, $"{name}: 흔들리는 동안 관 벽·뚜껑을 뚫지 않음", "");
+
+                // 망치로 세게 친 것처럼 한 프레임 5cm 겹침 → 최대 각도 안, 관 안
+                sway.SetState(Vector3.zero, Vector3.zero);
+                sway.Step(dt, -dir * 0.05f, contact);
+                float hitMax = 0f;
+                bool hitInside = true;
+                for (int i = 0; i < 60; i++)
+                {
+                    sway.Step(dt, Vector3.zero, Vector3.zero);
+                    hitMax = Mathf.Max(hitMax, sway.CurrentAngle);
+                    hitInside &= sway.FitsInside(CurrentTilt(sway));
+                }
+
+                Check(hitMax <= sway.MaxAngle + 0.01f && hitInside, $"{name}: 세게 쳐도 최대 각도 안·관 안", $"최대 {hitMax:F1}도");
+            }
+        }
+        finally
+        {
+            sway.SetState(savedTilt, savedVelocity);
+            sway.ApplyPose();
+        }
+
+        Finish(null);
+    }
+
+    private static Vector3 CurrentTilt(TinCanSway sway)
+    {
+        sway.GetState(out Vector3 tilt, out _);
+        return tilt;
+    }
+
+    private static Vector3 SafeAxis(TinCanSway sway)
+    {
+        Vector3 tilt = CurrentTilt(sway);
+        return tilt.sqrMagnitude > 1e-12f ? tilt.normalized : Vector3.up;
     }
 
     /// <summary>

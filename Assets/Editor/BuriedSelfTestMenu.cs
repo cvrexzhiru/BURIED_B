@@ -17,4 +17,16 @@ public static class BuriedSelfTestMenu
 
         DevSelfTests.RunTinCanBlockTests();
     }
+
+    [MenuItem("BURIED/자동 점검/2. 양철통 흔들림 (Play 중)")]
+    private static void RunTinCanSway()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunTinCanSwayTests();
+    }
 }
