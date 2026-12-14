@@ -188,7 +188,8 @@ public sealed class TitleMenu : MonoBehaviour
         if (cam != null)
             panel.Follow(cam, distance, 0f, snap: false, sharpness: followSharpness);
 
-        if (Time.unscaledTime < inputReadyTime || !Application.isFocused)
+        // VR 컨트롤러(Meta XR Simulator 포함)는 Unity 창에 포커스가 없어도 받습니다. 키보드만 포커스를 확인합니다.
+        if (Time.unscaledTime < inputReadyTime)
             return;
 
         HandleInput();
@@ -196,7 +197,7 @@ public sealed class TitleMenu : MonoBehaviour
 
     private void HandleInput()
     {
-        Keyboard keyboard = Keyboard.current;
+        Keyboard keyboard = Application.isFocused ? Keyboard.current : null;
 
         // 썸스틱: 두 손 중 더 많이 기울인 쪽을 씁니다.
         Vector2 left = leftStick != null ? leftStick.ReadValue<Vector2>() : Vector2.zero;
