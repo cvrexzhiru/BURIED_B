@@ -765,7 +765,8 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     private void UpdateHandMovement()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null)
+        // 타이틀 메뉴가 떠 있으면 방향키는 메뉴 고르기에 쓰므로 손을 옮기지 않습니다.
+        if (keyboard == null || TitleMenu.BlocksHandInput)
             return;
 
         Transform playAreaTransform = playArea != null ? playArea.transform : null;

@@ -1,5 +1,28 @@
 # 개발 로그
 
+## 2026-12-14 (3) — [step9] 타이틀 메뉴(시작·설정·종료)와 타이틀 복귀 [PC 검증 필요] [VR 검증 필요]
+
+- 브랜치: feature/step9-title-menu (step6 PR 병합 전이라 feature/step6-lock-feedback에서 만듦)
+- 배경: 빌드한 앱을 진짜 게임처럼 — 실행하면 타이틀 메뉴, 게임 시작 → 진행 → 끝나면 타이틀로.
+- 결정(사용자 선택, 추천안): 같은 씬 안의 메뉴(타이틀 씬 분리 안 함), VR은 썸스틱+트리거(자물쇠와 같은 방식, 레이저 포인터 없음), 설정은 전체 음량 하나, 종료는 확인 창.
+- TitleMenu(새 스크립트, 실행할 때 GameFlow에 붙음 → 씬 변경 없음)
+  - 화면: "BURIED" 아래 [게임 시작 / 설정 / 종료]. 고른 칸은 금색 바탕. 눈앞 1.5m에서 고개를 따라옴. 아래쪽에 조작 안내(VR/PC 자동).
+  - 설정: [음량 ◀ 80% ▶ / 뒤로]. 0~100%, 10% 단위. 바꾸면 바뀐 크기로 '톡' 소리.
+  - 종료: "게임을 종료할까요?" [아니오 / 예], 기본 선택 아니오. 예 → Quest는 앱 종료, 에디터는 Play 정지.
+  - 조작: VR 썸스틱 위아래 고르기·좌우 음량, 트리거 또는 A/X 선택, B/Y 뒤로, 진동. PC ↑↓·←→·Enter·Backspace(Esc는 PC 시뮬레이터가 커서 풀기에 씀).
+  - 메뉴가 뜬 뒤 0.5초는 입력을 받지 않음(이전 화면의 트리거가 그대로 선택되지 않게).
+  - 로그: `[타이틀] 메뉴를 표시합니다.` / `[타이틀] 게임 시작` / `[타이틀] 음량 n%` / `[타이틀] 종료`.
+- GameAudioSettings(새 스크립트): 전체 음량을 AudioListener.volume으로 적용, PlayerPrefs `BURIED.MasterVolume`에 저장, 앱 시작 때 불러옴(`[소리] 저장된 전체 음량 n%`).
+- GameFlowManager
+  - `useTitleMenu`(기본 켬). 켜면 Title 상태에서 예전 "트리거를 당겨 시작" 대신 메뉴를 띄우고, 트리거는 메뉴 선택으로만 씀. 끄면 예전과 같음.
+  - 탈출 뒤 문구 "트리거를 당겨 타이틀로"(새 필드 returnPrompt/returnPromptKorean — 씬에 저장된 escapePrompt 값과 섞이지 않게 새 이름). 트리거 또는 20초(`escapeAutoReturnDelay`) 뒤 타이틀.
+  - 실패(산소 고갈) 뒤 트리거(4초 뒤부터) 또는 8초(`failAutoReturnDelay`) 뒤 타이틀. 0이면 자동 복귀 끔.
+  - 타이틀 복귀는 기존과 같이 씬 다시 불러오기(→ Title 상태).
+- PcSimulatorHandControls·ControllerHandPoseBridge: 메뉴가 떠 있는 동안(TitleMenu.BlocksHandInput) 방향키·썸스틱·A/X·B/Y로 손을 옮기지 않음.
+- 씬 변경 없음. 새 필드는 코드 기본값을 씀.
+- 확인하지 못한 것: 컴파일(이 환경에 C# 컴파일러 없음 → 사용자 Unity에서 확인), PC·VR 동작, Quest에서 Application.Quit 동작, 나눔고딕에 ↑↓←→◀▶ 글자가 있는지.
+- 다음 할 일: 컴파일 0 확인 → PC 확인 → Meta XR Simulator 확인 → 커밋.
+
 ## 2026-12-14 (2) — VR 확인 결과 반영·PR #9 병합 [VR 검증 완료]
 
 - 브랜치: feature/step6-lock-feedback (문서만 수정)
