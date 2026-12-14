@@ -23,8 +23,13 @@ public static class BuriedTinCanSetup
     private const float CanScale = 0.62f;
     /// <summary>통 몸체 높이 배율. 원본 높이(0.45m)를 그대로 쓰면 관(높이 0.5m)을 거의 막으므로 낮춥니다.</summary>
     private const float BodyHeightScale = 0.6f;
-    /// <summary>통 윗면과 관 뚜껑 사이 간격(m). 연결 막대는 뚜껑 너머로 들어가 보이지 않습니다.</summary>
+    /// <summary>통 윗면과 관 뚜껑 사이 기본 간격(m)</summary>
     private const float TopGap = 0.012f;
+    /// <summary>
+    /// 체인이 보이도록 통을 더 내리는 거리(m, 2026-12-14). 천장 판·체인(TinCanChain)이 뚜껑 안쪽면과 통 윗면을 잇습니다.
+    /// 원래 연결 막대 모델(Ceiling_Mount)은 길이가 고정이라 뚜껑을 뚫고 나가므로 숨깁니다.
+    /// </summary>
+    private const float HangDrop = 0.06f;
     /// <summary>통 왼쪽 면과 관 왼쪽 벽 사이 간격(m)</summary>
     private const float SideGap = 0.02f;
     /// <summary>관 길이 방향 위치: 관 가운데에서 머리 쪽(-)으로 옮기는 거리(m). 누운 채 팔이 닿도록 조금 머리 쪽에 둡니다.</summary>
@@ -60,7 +65,9 @@ public static class BuriedTinCanSetup
                 "1) 양철통을 관 가운데쯤(조금 머리 쪽) 왼쪽 위에 매답니다. 자물쇠가 플레이어 쪽을 봅니다.\n" +
                 $"2) 크기: 전체 {CanScale}배, 몸체 높이 {BodyHeightScale}배(관 높이에 맞춤). 망치가 눕혀 들어갑니다.\n" +
                 "3) 망치를 통 안(통보다 길면 통 바로 아래)에 숨겨 둡니다(자물쇠가 풀려 뚜껑이 열리면 떨어짐).\n" +
-                "4) 번호 자물쇠(CombinationLockPuzzle)를 붙이고 연결합니다. 안내 문구는 기본값으로 맞춥니다.\n\n" +
+                "4) 번호 자물쇠(CombinationLockPuzzle)를 붙이고 연결합니다. 안내 문구는 기본값으로 맞춥니다.\n" +
+                $"5) 통을 뚜껑 아래 {(TopGap + HangDrop) * 100f:F1}cm에 매달고, 원래 연결 막대를 숨긴 뒤 실행 중에 천장 판·체인(TinCanChain)을 만듭니다.\n" +
+                "   메뉴 10(단서)도 다시 실행해 순서 그림 위치를 맞추세요.\n\n" +
                 "씬은 저장하지 않습니다. 결과 확인 후 Ctrl+S로 저장하세요.",
                 "진행", "취소"))
             return;
@@ -149,7 +156,7 @@ public static class BuriedTinCanSetup
         Range(canBounds, viewRight, out float canLeft, out _);
         float canMid = Vector3.Dot(canBounds.center, viewForward);
 
-        Vector3 move = up * (interiorTop - TopGap - canTop) +
+        Vector3 move = up * (interiorTop - TopGap - HangDrop - canTop) +
                        viewRight * (interiorLeft + SideGap - canLeft) +
                        viewForward * (interiorMid + LengthOffsetFromCenter - canMid);
         root.transform.position += move;
@@ -211,6 +218,38 @@ public static class BuriedTinCanSetup
         {
             report.AppendLine("- [확인 필요] HammerObjective(망치)를 찾지 못했습니다. 메뉴 4번을 먼저 실행하세요.");
         }
+
+        // 5-1) 천장 판·체인: 원래 연결 막대는 숨기고(Collider도 끔) 실행 중에 체인을 만듭니다.
+        if (mount != null)
+        {
+            var mountRenderer = mount.GetComponent<Renderer>();
+            if (mountRenderer != null && mountRenderer.enabled)
+            {
+                Undo.RecordObject(mountRenderer, "Hide ceiling mount");
+                mountRenderer.enabled = false;
+            }
+
+            foreach (Collider mountCollider in mount.GetComponents<Collider>())
+            {
+                if (!mountCollider.enabled)
+                    continue;
+                Undo.RecordObject(mountCollider, "Disable ceiling mount collider");
+                mountCollider.enabled = false;
+            }
+
+            report.AppendLine("- 원래 연결 막대(Ceiling_Mount) 숨김·Collider 끔(뚜껑을 뚫고 나가던 부분)");
+        }
+
+        TinCanChain chain = root.GetComponent<TinCanChain>();
+        if (chain == null)
+            chain = Undo.AddComponent<TinCanChain>(root);
+        var chainSerialized = new SerializedObject(chain);
+        SetReference(chainSerialized, "coffinInterior", area, "관 내부 영역", report);
+        SetReference(chainSerialized, "attachPoint", body, "통 윗면(RectCan_Body)", report);
+        SetReference(chainSerialized, "materialSource", mount != null ? mount.GetComponent<Renderer>() : null,
+            "체인 재질 바탕(Ceiling_Mount)", report);
+        chainSerialized.ApplyModifiedProperties();
+        report.AppendLine($"- 천장 판·체인 연결: 뚜껑 안쪽면 ~ 통 윗면 약 {(TopGap + HangDrop) * 100f:F1}cm (실행할 때 만들어짐)");
 
         // 6) 번호 자물쇠 연결
         CombinationLockPuzzle puzzle = root.GetComponent<CombinationLockPuzzle>();

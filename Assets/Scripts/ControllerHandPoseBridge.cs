@@ -42,6 +42,8 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [Header("관 안 제한")]
     [Tooltip("켜면 시점과 손목이 관 내부를 벗어나지 않게 합니다.")]
     [SerializeField] private bool keepInsideCoffin = true;
+    [Tooltip("손과 든 물체가 양철통 같은 장애물(HandBlockers)을 통과하지 않게 표면에서 멈춥니다.")]
+    [SerializeField] private bool blockObstacles = true;
     [Tooltip("비워 두면 같은 오브젝트의 PcSimulatorHandControls에 연결된 관 내부 BoxCollider를 씁니다.")]
     [SerializeField] private BoxCollider coffinInterior;
     [Tooltip("시점(눈)이 관 벽·뚜껑·바닥에서 떨어져 있어야 하는 거리(m)")]
@@ -404,6 +406,18 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
 
         // 손 루트(팔)를 옮겨 손목이 목표 위치에 오게 합니다. 손목을 모르면 손 루트를 바로 옮깁니다.
         Vector3 wristNow = wrist != null && wrist.IsChildOf(hand) ? wrist.position : hand.position;
+        if (blockObstacles && wrist != null && HandBlockers.HasVolumes)
+        {
+            // 손·든 물체가 양철통에 들어가면 표면에서 멈춥니다(깊이 넣으면 통과).
+            Vector3 push = HandBlockers.ComputeHandPush(wrist, node == XRNode.RightHand, wristNow, wristWorld);
+            if (push != Vector3.zero)
+            {
+                wristWorld += push;
+                if (keepInsideCoffin)
+                    wristWorld = ClampInsideCoffin(wristWorld, handWallMargin);
+            }
+        }
+
         hand.position += wristWorld - wristNow;
     }
 

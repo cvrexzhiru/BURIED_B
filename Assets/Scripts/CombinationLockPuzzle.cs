@@ -128,6 +128,8 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
 
     public event Action Unlocked;
     public bool IsUnlocked => state == PuzzleState.Unlocked || state == PuzzleState.Unlocking;
+    /// <summary>번호판이 열려 있는 동안 true(통 흔들림이 멈춤)</summary>
+    public bool IsPanelOpen => state == PuzzleState.PanelOpen;
 
     // 번호판 배치(px, 1000px ≈ 1m)
     private static readonly Vector2 PanelSize = new Vector2(290f, 300f);
