@@ -21,6 +21,26 @@ public class EndHandler : MonoBehaviour
     [SerializeField] private bool hideWorldAfterFade = true;
 
     private bool isEnding;
+    private Coroutine fadeRoutine;
+
+    /// <summary>완전히 어두워질 때까지 걸리는 시간(초)</summary>
+    public float FadeDuration => fadeDuration;
+
+    /// <summary>
+    /// 암전 판을 치웁니다. GameFlowManager가 세상을 숨긴(검은 배경) 뒤 "탈출 실패" 문구를 보이게 할 때 부릅니다.
+    /// 이 판이 카메라 바로 앞에서 화면을 덮고 있어 그대로 두면 문구가 가려집니다.
+    /// </summary>
+    public void ClearOverlay()
+    {
+        if (fadeRoutine != null)
+        {
+            StopCoroutine(fadeRoutine);
+            fadeRoutine = null;
+        }
+
+        if (fadeCanvas != null)
+            fadeCanvas.alpha = 0f;
+    }
 
     private void Start()
     {
@@ -41,7 +61,7 @@ public class EndHandler : MonoBehaviour
 
         isEnding = true;
         BindFadeCanvasToCamera();
-        StartCoroutine(FadeOutAndStop());
+        fadeRoutine = StartCoroutine(FadeOutAndStop());
     }
 
     private IEnumerator FadeOutAndStop()
@@ -63,7 +83,8 @@ public class EndHandler : MonoBehaviour
             if (cam != null && canvas.renderMode == RenderMode.ScreenSpaceCamera)
                 cam.cullingMask = 1 << canvas.gameObject.layer;
         }
-        // 완전히 어두워진 뒤 그대로 유지합니다 (시뮬레이션 종료).
+        fadeRoutine = null;
+        // 완전히 어두워진 뒤 그대로 유지합니다. 이어서 GameFlowManager가 "탈출 실패" 문구를 띄웁니다.
     }
 
     private void BindFadeCanvasToCamera()

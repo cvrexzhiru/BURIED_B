@@ -22,6 +22,9 @@ public sealed class OxygenDeprivationEffect : MonoBehaviour
     [Header("언제")]
     [Tooltip("남은 산소가 이 비율 아래로 내려가면 흐려지기 시작합니다.")]
     [SerializeField, Range(0f, 1f)] private float startFraction = 0.35f;
+    [Tooltip("켜면 startFraction 대신 '라이터를 켜 둔 채로 남은 시간 startSecondsRemaining초'부터 증상이 시작됩니다(step10).")]
+    [SerializeField] private bool startBySeconds = true;
+    [SerializeField, Min(1f)] private float startSecondsRemaining = 20f;
     [Tooltip("남은 산소가 이 비율이면 가장 심하게 흐려집니다.")]
     [SerializeField, Range(0f, 1f)] private float fullFraction = 0.03f;
     [Tooltip("세기가 바뀔 때 따라가는 시간(초). 갑자기 바뀌지 않게 합니다.")]
@@ -85,6 +88,14 @@ public sealed class OxygenDeprivationEffect : MonoBehaviour
     {
         HandleDebugDrain();
 
+        // "탈출 실패" 문구를 보여 줄 때는 흐림·어둡게를 끄고 글자가 또렷하게 보이게 합니다.
+        if (gameFlow != null && gameFlow.FailMessageShown)
+        {
+            level = 0f;
+            Apply(0f);
+            return;
+        }
+
         float dt = Time.deltaTime;
         float target = TargetLevel();
         float smoothing = target < level && IsEscaped ? recoverTime : responseTime;
@@ -111,7 +122,8 @@ public sealed class OxygenDeprivationEffect : MonoBehaviour
             gameFlow.State != GameFlowManager.GameState.Failed)
             return 0f;
 
-        float raw = Mathf.InverseLerp(startFraction, fullFraction, oxygen.RemainingFraction);
+        float start = startBySeconds ? oxygen.FractionForLitSeconds(startSecondsRemaining) : startFraction;
+        float raw = Mathf.InverseLerp(Mathf.Max(start, fullFraction + 0.001f), fullFraction, oxygen.RemainingFraction);
         return raw * raw * (3f - 2f * raw);
     }
 

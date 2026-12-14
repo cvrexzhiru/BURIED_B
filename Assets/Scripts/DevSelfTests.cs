@@ -224,6 +224,16 @@ public static class DevSelfTests
             lighterFx.PlayStrike(0);
             int sparkCount = lighterFx.Sparks != null ? lighterFx.Sparks.particleCount : 0;
             Check(sparkCount > 0, "부싯돌을 돌리면 스파크가 튐", $"{sparkCount}개");
+            if (lighterFx.Sparks != null && sparkCount > 0)
+            {
+                var sparkParts = new ParticleSystem.Particle[sparkCount];
+                int n = lighterFx.Sparks.GetParticles(sparkParts);
+                float longest = 0f;
+                for (int i = 0; i < n; i++)
+                    longest = Mathf.Max(longest, sparkParts[i].startLifetime);
+                Check(longest <= 0.12f, "스파크가 확 튀었다 바로 사라짐(0.12초 이내)", $"가장 긴 것 {longest:F2}초");
+                lighterFx.Sparks.Clear();
+            }
             if (lighterFx.Sparks != null)
                 Check(lighterFx.Sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial != null, "스파크 재질 있음", "");
         }
@@ -234,26 +244,48 @@ public static class DevSelfTests
         Check(debris != null, "관에 부스러기 연출(CoffinHitDebris)이 붙음", coffin != null ? coffin.name : "관 없음");
         if (debris != null)
         {
-            debris.Burst(coffin.LidCenter, 10, 5);
-            int chips = debris.Chips != null ? debris.Chips.particleCount : 0;
+            Check(coffin.SplintersPerHit == 0, "기존의 큰 물리 나무 조각은 꺼짐(가루 느낌)", $"{coffin.SplintersPerHit}개");
+            debris.Burst(coffin.LidCenter, 40, 4, 5);
+            int powder = debris.Powder != null ? debris.Powder.particleCount : 0;
+            int slivers = debris.Slivers != null ? debris.Slivers.particleCount : 0;
             int dust = debris.Dust != null ? debris.Dust.particleCount : 0;
-            Check(chips >= 10 && dust >= 5, "타격하면 나무 조각·먼지가 뿌려짐", $"조각 {chips}개, 먼지 {dust}개");
+            Check(powder >= 40 && slivers >= 4 && dust >= 5, "타격하면 가루·잔조각·먼지가 뿌려짐", $"가루 {powder}개, 잔조각 {slivers}개, 먼지 {dust}개");
+
+            if (debris.Powder != null)
+            {
+                var parts = new ParticleSystem.Particle[debris.Powder.particleCount];
+                int n = debris.Powder.GetParticles(parts);
+                float min = float.MaxValue, max = 0f, sum = 0f;
+                for (int i = 0; i < n; i++)
+                {
+                    float size = parts[i].startSize;
+                    min = Mathf.Min(min, size);
+                    max = Mathf.Max(max, size);
+                    sum += size;
+                }
+
+                float mean = n > 0 ? sum / n : 0f;
+                Check(n > 0 && max <= 0.006f && max > min * 2f && mean < (debris.PowderSizeRange.x + debris.PowderSizeRange.y) * 0.5f,
+                    "가루 알갱이가 작고 크기가 제각각(대부분 작음)", $"{Mm(min)}~{Mm(max)}, 평균 {Mm(mean)}");
+                Check(debris.Powder.noise.enabled, "가루가 흩날림(노이즈)", $"세기 {debris.Powder.noise.strength.constant:F2}");
+            }
+
             if (debris.FloorPlane != null && coffin.CoffinInterior != null)
             {
                 float height = Vector3.Dot(coffin.LidCenter - debris.FloorPlane.position, coffin.CoffinInterior.transform.up);
-                Check(height > 0.15f, "조각이 떨어질 바닥 판이 뚜껑 아래(관 바닥)에 있음", $"뚜껑~바닥 {Cm(height)}");
+                Check(height > 0.15f, "가루·조각이 떨어질 바닥 판이 뚜껑 아래(관 바닥)에 있음", $"뚜껑~바닥 {Cm(height)}");
             }
 
-            if (debris.Chips != null)
+            if (debris.Slivers != null)
             {
-                ParticleSystem.CollisionModule collision = debris.Chips.collision;
-                Check(collision.enabled && collision.planeCount > 0, "나무 조각이 바닥 판과 부딪힘", $"판 {collision.planeCount}개");
-                Check(debris.Chips.GetComponent<ParticleSystemRenderer>().sharedMaterial != null, "나무 조각 재질 있음", "");
-                debris.Chips.Clear();
+                ParticleSystem.CollisionModule collision = debris.Slivers.collision;
+                Check(collision.enabled && collision.planeCount > 0, "잔조각이 바닥 판과 부딪힘", $"판 {collision.planeCount}개");
+                Check(debris.Slivers.GetComponent<ParticleSystemRenderer>().sharedMaterial != null, "잔조각 재질 있음", "");
+                debris.Slivers.Clear();
             }
 
-            if (debris.Dust != null)
-                debris.Dust.Clear();
+            debris.Powder?.Clear();
+            debris.Dust?.Clear();
         }
 
         // 양철통
@@ -274,8 +306,11 @@ public static class DevSelfTests
                 $"산소 100% {ambient.BreathPeriod(1f):F1}초 → 10% {ambient.BreathPeriod(0.1f):F1}초");
             float bpm25 = ambient.HeartbeatBpm(0.25f);
             float bpm10 = ambient.HeartbeatBpm(0.1f);
-            Check(ambient.HeartbeatBpm(0.5f) <= 0f && bpm25 > 0f && bpm10 > bpm25, "산소 30% 아래부터 심장 소리, 줄수록 빨라짐",
-                $"50% 없음, 25% {bpm25:F0}회/분, 10% {bpm10:F0}회/분");
+            float th = ambient.HeartbeatThreshold;
+            float bpmHi = ambient.HeartbeatBpm(th * 0.9f);
+            float bpmLo = ambient.HeartbeatBpm(th * 0.3f);
+            Check(ambient.HeartbeatBpm(th + 0.05f) <= 0f && bpmHi > 0f && bpmLo > bpmHi, "남은 산소가 기준 아래면 심장 소리, 줄수록 빨라짐",
+                $"기준 {th * 100f:F0}%, 위 없음, {th * 90f:F0}% {bpmHi:F0}회/분, {th * 30f:F0}% {bpmLo:F0}회/분");
         }
 
         // 모든 새 소리가 설정 음량을 따르는지
@@ -294,6 +329,168 @@ public static class DevSelfTests
         }
 
         Check(sources > 0 && ignoring == 0, "새 소리가 모두 설정 음량(AudioListener)을 따름", $"AudioSource {sources}개 중 무시 {ignoring}개");
+        Finish(null);
+    }
+
+    /// <summary>7: 사용자가 고른 소리 파일 조각(Resources/BuriedSfx/Cut)이 상황별로 연결됐는지 점검합니다.</summary>
+    public static void RunSoundFileTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 소리 파일 조각 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        Check(BuriedSfx.Count >= 50, "소리 조각을 불러옴(Resources/BuriedSfx/Cut)", $"{BuriedSfx.Count}개");
+        string[] kinds = { "breath_calm", "breath_tense", "breath_effort", "breath_gasp", "breath_groan", "breath_relief",
+            "lighter_strike", "fire_loop_strong", "fire_loop_weak", "hammer_hit" };
+        var sb = new StringBuilder();
+        bool allKinds = true;
+        foreach (string kind in kinds)
+        {
+            int n = BuriedSfx.Group(kind).Length;
+            sb.Append($"{kind} {n}, ");
+            if (n == 0)
+                allKinds = false;
+        }
+
+        Check(allKinds, "종류 10가지가 모두 있음", sb.ToString().TrimEnd(',', ' '));
+
+        // 라이터
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>();
+        LighterIgnitionFx fx = lighter != null ? lighter.GetComponent<LighterIgnitionFx>() : null;
+        OxygenManager oxygen = Object.FindFirstObjectByType<OxygenManager>();
+        if (lighter != null)
+            Check(Mathf.Abs(lighter.IgnitionDuration - 0.4f) < 0.06f, "버튼을 누르고 약 0.4초 뒤 점화(두 번째 딸깍)", $"{lighter.IgnitionDuration:F2}초");
+        Check(fx != null && fx.CutStrikeCount == 2, "칙 소리 = 점화 소리 파일의 딸깍 두 번", fx != null ? $"{fx.CutStrikeCount}개" : "없음");
+        Check(fx != null && fx.UsesCutBurn && fx.WeakBurnSource != null && fx.WeakBurnSource.loop,
+            "불 타는 소리 = 파일 조각(고르게 타는 불 + 약하게 일렁이는 불)", fx != null && fx.BurnSource.clip != null ? fx.BurnSource.clip.name : "없음");
+        if (fx != null && oxygen != null)
+        {
+            float w100 = fx.WeakFlameWeight(1f);
+            float w30 = fx.WeakFlameWeight(oxygen.FractionForLitSeconds(30f));
+            float w10 = fx.WeakFlameWeight(oxygen.FractionForLitSeconds(10f));
+            float w2 = fx.WeakFlameWeight(oxygen.FractionForLitSeconds(1.5f));
+            Check(w100 <= 0f && w30 <= 0f && w10 > 0.1f && w10 < 0.9f && w2 >= 0.99f, "남은 20초부터 약한 불 소리로 넘어감",
+                $"가득 {w100:F2}, 30초 {w30:F2}, 10초 {w10:F2}, 2초 {w2:F2}");
+        }
+
+        // 관 타격음
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        CoffinHitDebris debris = coffin != null ? coffin.GetComponent<CoffinHitDebris>() : null;
+        Check(debris != null && debris.HitClip != null && debris.HitSource != null, "망치 타격음 = 나무 타격 파일(맞은 자리에서 남)",
+            debris != null && debris.HitClip != null ? $"{debris.HitClip.name} {debris.HitClip.length:F2}초" : "없음");
+
+        // 숨소리
+        AmbientSoundscape ambient = Object.FindFirstObjectByType<AmbientSoundscape>();
+        Check(ambient != null && ambient.UsesCutBreaths, "숨소리 = 숨소리 파일 조각", ambient != null ? (ambient.UsesCutBreaths ? "사용" : "코드 소리") : "없음");
+        if (ambient != null && oxygen != null)
+        {
+            var calm = ambient.MoodFor(1f, false);
+            var tense = ambient.MoodFor(oxygen.FractionForLitSeconds(40f), false);
+            var gasp = ambient.MoodFor(oxygen.FractionForLitSeconds(10f), false);
+            var effort = ambient.MoodFor(1f, true);
+            Check(calm == AmbientSoundscape.BreathMood.Calm && tense == AmbientSoundscape.BreathMood.Tense &&
+                  gasp == AmbientSoundscape.BreathMood.Gasp && effort == AmbientSoundscape.BreathMood.Effort,
+                "상황별 숨: 여유 calm → 60초 tense → 20초 gasp, 친 직후 effort", $"가득 {calm}, 40초 {tense}, 10초 {gasp}, 친 직후 {effort}");
+        }
+
+        // 크기: 조각이 지나치게 크지 않은지(최대 진폭)
+        float loudest = 0f;
+        string loudestName = "-";
+        foreach (string kind in kinds)
+        {
+            foreach (AudioClip clip in BuriedSfx.Group(kind))
+            {
+                float peak = Peak(clip);
+                if (peak > loudest)
+                {
+                    loudest = peak;
+                    loudestName = clip.name;
+                }
+            }
+        }
+
+        Check(loudest > 0.05f && loudest <= 0.98f, "조각이 찢어지지 않는 크기(최대 진폭 0.98 이하)", $"{loudestName} {loudest:F2}");
+        Finish(null);
+    }
+
+    private static float Peak(AudioClip clip)
+    {
+        if (clip == null || clip.loadType != AudioClipLoadType.DecompressOnLoad)
+            return 0.5f; // 읽을 수 없는 설정이면 건너뜀(중간값)
+        var data = new float[clip.samples * clip.channels];
+        if (!clip.GetData(data, 0))
+            return 0.5f;
+        float max = 0f;
+        foreach (float v in data)
+            max = Mathf.Max(max, Mathf.Abs(v));
+        return max;
+    }
+
+    /// <summary>5단계: 제한 시간 약 2분, 라이터 켜면 2배, 남은 20초부터 결핍 증상, 실패 문구.</summary>
+    public static void RunTimeLimitTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 제한 시간·탈출 실패 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        OxygenManager oxygen = Object.FindFirstObjectByType<OxygenManager>();
+        Check(oxygen != null, "산소(OxygenManager)가 있음", "");
+        if (oxygen == null)
+        {
+            Finish("OxygenManager가 없어 나머지를 건너뜁니다.");
+            return;
+        }
+
+        float full = oxygen.decayRate > 0f ? oxygen.maxOxygen / oxygen.decayRate : 0f;
+        Check(oxygen.UsesTimeLimit && Mathf.Abs(full - 240f) < 1f, "라이터를 끈 채로 산소가 다 떨어지는 시간 약 4분", $"{full:F1}초");
+        float extra = oxygen.LitExtraDrainPerSecond;
+        float ratio = oxygen.decayRate > 0f ? (oxygen.decayRate + extra) / oxygen.decayRate : 0f;
+        Check(Mathf.Abs(ratio - 2f) < 0.01f && Mathf.Abs(oxygen.LitTimeLimitSeconds - 120f) < 1f, "라이터를 켜 두면 2배로 줄어 약 2분",
+            $"{ratio:F2}배 → 계속 켜 두면 {full / Mathf.Max(0.01f, ratio):F0}초");
+
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>(FindObjectsInactive.Include);
+        Check(lighter != null, "라이터(LighterController)가 있음", lighter != null ? lighter.name : "없음");
+
+        float f20 = oxygen.FractionForLitSeconds(20f);
+        OxygenDeprivationEffect effect = Object.FindFirstObjectByType<OxygenDeprivationEffect>(FindObjectsInactive.Include);
+        Check(effect != null, "산소 결핍 증상(OxygenDeprivationEffect)이 있음", "");
+        if (effect != null)
+        {
+            bool bySeconds = ReadField<bool>(effect, "startBySeconds");
+            float secs = ReadField<float>(effect, "startSecondsRemaining");
+            Check(bySeconds && Mathf.Abs(secs - 20f) < 0.01f, "켜 둔 채 남은 20초부터 결핍 증상", $"남은 {secs:F0}초 = 산소 {f20 * 100f:F1}%(끄고 있으면 40초)");
+        }
+
+        AmbientSoundscape ambient = Object.FindFirstObjectByType<AmbientSoundscape>();
+        if (ambient != null)
+            Check(Mathf.Abs(ambient.HeartbeatThreshold - f20) < 0.001f, "심장 소리도 남은 20초부터", $"{ambient.HeartbeatThreshold * 100f:F1}%");
+
+        EndHandler end = Object.FindFirstObjectByType<EndHandler>(FindObjectsInactive.Include);
+        Check(end != null && end.fadeCanvas != null, "암전(EndHandler)과 FadeCanvas가 있음", end != null ? $"암전 {end.FadeDuration:F1}초" : "없음");
+
+        GameFlowManager flow = Object.FindFirstObjectByType<GameFlowManager>();
+        Check(flow != null, "게임 흐름(GameFlowManager)이 있음", flow != null ? flow.State.ToString() : "없음");
+        if (flow != null)
+        {
+            string ko = ReadField<string>(flow, "failTitleKorean");
+            float back = ReadField<float>(flow, "failReturnDelay");
+            bool menu = ReadField<bool>(flow, "useTitleMenu");
+            Check(ko == "탈출 실패", "실패 문구가 '탈출 실패'", ko);
+            Check(menu && back > 0f, "실패 문구 뒤 저절로 타이틀로 돌아감", $"{back:F0}초 뒤");
+        }
+
         Finish(null);
     }
 
@@ -453,6 +650,7 @@ public static class DevSelfTests
     }
 
     private static string Cm(float meters) => $"{meters * 100f:F1}cm";
+    private static string Mm(float meters) => $"{meters * 1000f:F1}mm";
 
     private static void Finish(string note)
     {

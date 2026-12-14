@@ -119,6 +119,13 @@ public sealed class BreakableCoffin : MonoBehaviour
         }
     }
 
+    /// <summary>타격마다 나오는 물리 나무 조각 수. 부스러기 연출(CoffinHitDebris)이 가루 느낌을 위해 실행 중에 줄입니다(씬 값은 그대로).</summary>
+    public int SplintersPerHit
+    {
+        get => splintersPerHit;
+        set => splintersPerHit = Mathf.Clamp(value, 0, 8);
+    }
+
     public int HitCount { get; private set; }
     public int HitsToBreak => hitsToBreak;
     public bool IsBroken { get; private set; }
