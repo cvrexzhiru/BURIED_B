@@ -332,6 +332,76 @@ public static class DevSelfTests
         Finish(null);
     }
 
+    /// <summary>9a: step13 관 나무 재질·맞은 자리 흠집·흙·뚜껑 처짐·판자 조각.</summary>
+    public static void RunCoffinWoodTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 관 재질·파괴 단계 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        CoffinWoodFx wood = coffin != null ? coffin.GetComponent<CoffinWoodFx>() : null;
+        Check(wood != null, "CoffinWoodFx가 관에 붙음", coffin != null ? coffin.name : "관 없음");
+        if (wood == null)
+        {
+            Finish("CoffinWoodFx가 없어 나머지를 건너뜁니다.");
+            return;
+        }
+
+        Material m = wood.WoodMaterial;
+        Check(m != null, "나무 재질을 불러옴(Resources/BuriedFx/M_CoffinWood)", m != null ? m.shader.name : "없음");
+        if (m != null)
+        {
+            Check(m.GetTexture("_BaseMap") != null && m.GetTexture("_BumpMap") != null && m.GetTexture("_SpecGlossMap") != null,
+                "나무 재질에 색·요철·반사 세기 텍스처가 연결됨",
+                $"{Name(m.GetTexture("_BaseMap"))}, {Name(m.GetTexture("_BumpMap"))}, {Name(m.GetTexture("_SpecGlossMap"))}");
+            Check(m.IsKeywordEnabled("_NORMALMAP") && m.IsKeywordEnabled("_SPECGLOSSMAP"), "요철·반사 세기 맵이 켜져 있음(키워드)",
+                string.Join(",", m.shaderKeywords));
+        }
+
+        Check(wood.SwappedRenderers >= 2, "관 본체와 뚜껑 안쪽 면이 새 나무 재질을 씀", $"렌더러 {wood.SwappedRenderers}개");
+
+        Material dent = wood.DentMaterial;
+        Check(dent != null && dent.IsKeywordEnabled("_ALPHATEST_ON") && CoffinWoodFx.DentVariants == 3, "맞은 자리 흠집 재질·그림 3가지 준비됨",
+            dent != null ? $"{dent.shader.name}, 그림 {CoffinWoodFx.DentVariants}" : "재질 없음");
+
+        ParticleSystem soil = wood.Soil;
+        Check(soil != null && soil.collision.enabled && wood.SoilHitsFloor && soil.collision.GetPlane(0) != null, "흙 입자 준비됨(관 바닥 판에 부딪힘)",
+            soil != null ? $"최대 {soil.main.maxParticles}개" : "없음");
+
+        float s1 = coffin.SagFor(1), s2 = coffin.SagFor(2), s3 = coffin.SagFor(3);
+        Check(s1 <= 0f && s2 <= 0f && s3 >= 0.01f && s3 <= 0.02f, "3번째 타격부터 뚜껑이 1~2cm 내려앉음",
+            $"1회 {s1 * 100f:F1}cm, 2회 {s2 * 100f:F1}cm, 3회 {s3 * 100f:F1}cm");
+        Check(coffin.UsesPlankPieces && coffin.PlankColumns >= 3, "부서질 때 판자 조각(끝이 쪼개짐)",
+            $"판자 {coffin.PlankColumns}개 × {coffin.PlankSegments}조각");
+
+        Report.AppendLine($"{Tag} 참고 — 소리 파일: 삐걱 {(wood.HasCreakSound ? "있음" : "없음(소리 없이)")}, 흙 흐르는 소리 {(wood.HasTrickleSound ? "있음" : "없음(소리 없이)")}.");
+
+        if (coffin.HitCount > 0 && !coffin.IsBroken)
+        {
+            int expectedTrickle = Mathf.Max(0, coffin.HitCount - 1);
+            Check(wood.DentCount == coffin.HitCount, "친 횟수만큼 흠집이 생김", $"타격 {coffin.HitCount}, 흠집 {wood.DentCount}");
+            Check(wood.TricklePoints == expectedTrickle, "2번째 타격부터 흙이 흘러내리는 자리가 생김", $"{wood.TricklePoints}곳(기대 {expectedTrickle})");
+            Check(Mathf.Abs(coffin.CurrentSag - coffin.SagFor(coffin.HitCount)) < 0.002f, "지금 처짐이 타격 횟수와 맞음",
+                $"{coffin.CurrentSag * 100f:F1}cm");
+            Check(soil != null && (coffin.HitCount < 2 || soil.particleCount > 0), "흙 입자가 실제로 떨어지는 중", soil != null ? $"{soil.particleCount}개" : "없음");
+        }
+        else
+        {
+            Report.AppendLine($"{Tag} 참고 — 아직 치지 않았거나 이미 부서져 실시간 항목은 건너뜀(9c로 친 뒤 다시 실행).");
+        }
+
+        Finish(null);
+    }
+
+    private static string Name(Object o) => o != null ? o.name : "없음";
+
     /// <summary>9: step11 라이터 불빛·불꽃(일렁임, 움직임 반응, 남은 산소 불안정, 그림자, 연기, 셰이더 값).</summary>
     public static void RunFlameTests()
     {

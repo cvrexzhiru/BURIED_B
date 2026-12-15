@@ -66,6 +66,15 @@ public sealed class BreakableCoffin : MonoBehaviour
     [SerializeField, Range(0f, 0.03f)] private float lidShake = 0.008f;
     [SerializeField, Range(0f, 0.5f)] private float lidShakeDuration = 0.18f;
 
+    [Header("뚜껑 처짐 (step13)")]
+    [Tooltip("이 타격부터 뚜껑(안쪽 면)이 조금씩 내려앉습니다. 기본 3번째 타격(4번에 부서짐).")]
+    [SerializeField, Min(1)] private int sagFromHit = 3;
+    [Tooltip("처짐이 시작된 뒤 타격마다 내려앉는 거리(m)")]
+    [SerializeField, Range(0f, 0.04f)] private float sagPerHit = 0.012f;
+    [SerializeField, Range(0f, 0.05f)] private float maxSag = 0.02f;
+    [Tooltip("내려앉는 데 걸리는 시간(초)")]
+    [SerializeField, Range(0.05f, 1f)] private float sagTime = 0.3f;
+
     [Header("부서짐")]
     [SerializeField, Range(2, 16)] private int pieceColumns = 2;
     [SerializeField, Range(2, 16)] private int pieceRows = 4;
@@ -74,6 +83,12 @@ public sealed class BreakableCoffin : MonoBehaviour
     [SerializeField] private Material pieceMaterial;
     [SerializeField, Range(0f, 10f)] private float pieceSpeed = 3f;
     [SerializeField, Range(0.5f, 10f)] private float pieceLifetime = 4f;
+    [Tooltip("켜면 상자 조각 대신 길쭉하고 끝이 쪼개진 판자 조각으로 부서집니다(step13).")]
+    [SerializeField] private bool plankPieces = true;
+    [Tooltip("판자 조각: 너비 방향 판자 수")]
+    [SerializeField, Range(2, 10)] private int plankColumns = 5;
+    [Tooltip("판자 조각: 판자 하나가 길이 방향으로 부러지는 조각 수")]
+    [SerializeField, Range(1, 6)] private int plankSegments = 3;
     [Tooltip("부서질 때 켜는 빛(관 위쪽). 비어 있으면 빛 연출을 건너뜁니다.")]
     [SerializeField] private Light breakLight;
     [SerializeField, Range(0f, 30f)] private float breakLightIntensity = 8f;
@@ -126,6 +141,30 @@ public sealed class BreakableCoffin : MonoBehaviour
         set => splintersPerHit = Mathf.Clamp(value, 0, 8);
     }
 
+    /// <summary>뚜껑이 내려앉을 때(새 처짐 거리 m). CoffinWoodFx가 삐걱 소리에 씁니다.</summary>
+    public event Action<float> Sagged;
+
+    /// <summary>관 위쪽 방향(월드)</summary>
+    public Vector3 UpDirection => UpAxis;
+    /// <summary>뚜껑 안쪽 면(월드 위치). 지금 처진 만큼 포함</summary>
+    public Transform LidSurface => lidSurface;
+    /// <summary>지금 뚜껑이 내려앉은 거리(m)</summary>
+    public float CurrentSag => currentSag;
+    public bool UsesPlankPieces => plankPieces;
+    public int PlankColumns => plankColumns;
+    public int PlankSegments => plankSegments;
+
+    /// <summary>점을 뚜껑 안쪽 면 위로 옮깁니다(관 벽 안쪽 범위로 제한). 흠집·흙 위치에 씁니다.</summary>
+    public Vector3 ProjectToLid(Vector3 worldPoint) => ProjectOntoLid(worldPoint);
+
+    /// <summary>타격 횟수에 따른 뚜껑 처짐 거리(m)</summary>
+    public float SagFor(int hitCount)
+    {
+        if (hitCount < sagFromHit)
+            return 0f;
+        return Mathf.Min(maxSag, (hitCount - sagFromHit + 1) * sagPerHit);
+    }
+
     public int HitCount { get; private set; }
     public int HitsToBreak => hitsToBreak;
     public bool IsBroken { get; private set; }
@@ -135,6 +174,9 @@ public sealed class BreakableCoffin : MonoBehaviour
     private Vector3 lidSurfaceRestLocalPosition;
     private Vector3 crackRootRestPosition;
     private Coroutine shakeRoutine;
+    private Coroutine sagRoutine;
+    private float currentSag;
+    private Vector3 shakeOffsetWorld;
     private static Mesh cubeMesh;
     private readonly List<GameObject> spawnedPieces = new List<GameObject>();
 
@@ -178,6 +220,15 @@ public sealed class BreakableCoffin : MonoBehaviour
             StopCoroutine(shakeRoutine);
         shakeRoutine = StartCoroutine(ShakeRoutine());
 
+        float sag = SagFor(HitCount);
+        if (sag > currentSag + 0.0001f && HitCount < hitsToBreak)
+        {
+            if (sagRoutine != null)
+                StopCoroutine(sagRoutine);
+            sagRoutine = StartCoroutine(SagRoutine(sag));
+            Sagged?.Invoke(sag);
+        }
+
         onHit?.Invoke(HitCount);
         Hit?.Invoke(HitCount, hitsToBreak);
 
@@ -199,6 +250,12 @@ public sealed class BreakableCoffin : MonoBehaviour
         {
             StopCoroutine(shakeRoutine);
             shakeRoutine = null;
+        }
+
+        if (sagRoutine != null)
+        {
+            StopCoroutine(sagRoutine);
+            sagRoutine = null;
         }
 
         if (lidSurface != null)
@@ -262,24 +319,50 @@ public sealed class BreakableCoffin : MonoBehaviour
         if (lidShake <= 0f || lidShakeDuration <= 0f || lidSurface == null)
             yield break;
 
-        Transform parent = lidSurface.parent;
         float t = 0f;
         while (t < lidShakeDuration)
         {
             t += Time.deltaTime;
             float strength = lidShake * (1f - t / lidShakeDuration);
-            Vector3 offsetWorld = UpAxis * (UnityEngine.Random.Range(-1f, 1f) * strength);
-            Vector3 offsetLocal = parent != null ? parent.InverseTransformVector(offsetWorld) : offsetWorld;
-            lidSurface.localPosition = lidSurfaceRestLocalPosition + offsetLocal;
-            if (crackRoot != null)
-                crackRoot.position = crackRootRestPosition + offsetWorld;
+            shakeOffsetWorld = UpAxis * (UnityEngine.Random.Range(-1f, 1f) * strength);
+            ApplyLidPose();
             yield return null;
         }
 
-        lidSurface.localPosition = lidSurfaceRestLocalPosition;
-        if (crackRoot != null)
-            crackRoot.position = crackRootRestPosition;
+        shakeOffsetWorld = Vector3.zero;
+        ApplyLidPose();
         shakeRoutine = null;
+    }
+
+    private IEnumerator SagRoutine(float target)
+    {
+        float start = currentSag;
+        float t = 0f;
+        while (t < sagTime)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / sagTime);
+            currentSag = Mathf.Lerp(start, target, k * k * (3f - 2f * k));
+            ApplyLidPose();
+            yield return null;
+        }
+
+        currentSag = target;
+        ApplyLidPose();
+        sagRoutine = null;
+    }
+
+    /// <summary>뚜껑 안쪽 면과 금을 (처짐 + 떨림) 위치로 옮깁니다.</summary>
+    private void ApplyLidPose()
+    {
+        if (IsBroken || lidSurface == null)
+            return;
+        Vector3 offsetWorld = shakeOffsetWorld - UpAxis * currentSag;
+        Transform parent = lidSurface.parent;
+        Vector3 offsetLocal = parent != null ? parent.InverseTransformVector(offsetWorld) : offsetWorld;
+        lidSurface.localPosition = lidSurfaceRestLocalPosition + offsetLocal;
+        if (crackRoot != null)
+            crackRoot.position = crackRootRestPosition + offsetWorld;
     }
 
     private Vector3 UpAxis => coffinInterior != null ? coffinInterior.transform.up : Vector3.up;
@@ -469,6 +552,11 @@ public sealed class BreakableCoffin : MonoBehaviour
     {
         if (coffinInterior == null)
             return;
+        if (plankPieces)
+        {
+            SpawnPlankPieces();
+            return;
+        }
 
         Material material = pieceMaterial;
         if (material == null)
@@ -518,6 +606,108 @@ public sealed class BreakableCoffin : MonoBehaviour
                 Destroy(piece, pieceLifetime);
             }
         }
+    }
+
+    /// <summary>
+    /// step13: 뚜껑을 길이 방향 판자(plankColumns개)로 보고, 판자마다 plankSegments 조각으로 부러뜨려 튀게 합니다.
+    /// 부러진 끝에는 가는 나무 가시(얇은 상자 2~3개)를 붙여 쪼개진 모양을 냅니다. 재질은 뚜껑 재질(step13 나무 재질).
+    /// </summary>
+    private void SpawnPlankPieces()
+    {
+        Material material = pieceMaterial;
+        if (material == null)
+        {
+            foreach (Renderer lid in lidRenderers)
+            {
+                if (lid != null && lid.sharedMaterial != null)
+                {
+                    material = lid.sharedMaterial;
+                    break;
+                }
+            }
+        }
+
+        Transform area = coffinInterior.transform;
+        Vector3 size = Vector3.Scale(coffinInterior.size, area.lossyScale);
+        Vector3 up = area.up;
+        Vector3 lidCenter = lidSurface != null
+            ? lidSurface.position
+            : area.TransformPoint(coffinInterior.center + Vector3.up * coffinInterior.size.y * 0.5f);
+        float plankWidth = size.x / plankColumns;
+        var block = new MaterialPropertyBlock();
+
+        for (int column = 0; column < plankColumns; column++)
+        {
+            // 판자마다 부러지는 자리를 조금씩 다르게
+            var cuts = new List<float> { 0f, 1f };
+            for (int s = 1; s < plankSegments; s++)
+                cuts.Add(Mathf.Clamp01((float)s / plankSegments + UnityEngine.Random.Range(-0.12f, 0.12f)));
+            cuts.Sort();
+
+            float x = (column + 0.5f) * plankWidth - size.x * 0.5f;
+            for (int s = 0; s + 1 < cuts.Count; s++)
+            {
+                float z0 = cuts[s] * size.z - size.z * 0.5f;
+                float z1 = cuts[s + 1] * size.z - size.z * 0.5f;
+                float length = Mathf.Max(0.05f, z1 - z0);
+                Vector3 position = lidCenter + area.right * x + area.forward * ((z0 + z1) * 0.5f) + up * (pieceThickness * 0.5f);
+                float width = plankWidth * UnityEngine.Random.Range(0.86f, 0.96f);
+
+                var piece = new GameObject("LidPlank", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(Rigidbody));
+                piece.transform.SetPositionAndRotation(position, area.rotation * Quaternion.Euler(0f, UnityEngine.Random.Range(-3f, 3f), 0f));
+                piece.transform.localScale = new Vector3(width, pieceThickness, length);
+                piece.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
+                var renderer = piece.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                SetWoodTiling(renderer, block, width, length);
+
+                // 부러진 끝(관 끝이 아닌 쪽)에 나무 가시
+                if (s > 0)
+                    AddSplinterTeeth(piece.transform, material, -1f, width, length, block);
+                if (s + 2 < cuts.Count)
+                    AddSplinterTeeth(piece.transform, material, 1f, width, length, block);
+
+                var body = piece.GetComponent<Rigidbody>();
+                body.mass = 0.25f * length;
+                Vector3 outward = (area.right * x + area.forward * ((z0 + z1) * 0.5f)).normalized;
+                body.linearVelocity = up * (pieceSpeed * UnityEngine.Random.Range(0.7f, 1.2f)) + outward * UnityEngine.Random.Range(0.2f, 0.7f);
+                body.angularVelocity = UnityEngine.Random.insideUnitSphere * 5f;
+
+                spawnedPieces.Add(piece);
+                Destroy(piece, pieceLifetime);
+            }
+        }
+    }
+
+    private static void AddSplinterTeeth(Transform piece, Material material, float end, float width, float length, MaterialPropertyBlock block)
+    {
+        int teeth = UnityEngine.Random.Range(2, 4);
+        for (int i = 0; i < teeth; i++)
+        {
+            var tooth = new GameObject("Splinter", typeof(MeshFilter), typeof(MeshRenderer));
+            tooth.transform.SetParent(piece, false);
+            float toothLength = UnityEngine.Random.Range(0.02f, 0.06f);
+            float toothWidth = width * UnityEngine.Random.Range(0.12f, 0.3f);
+            float across = UnityEngine.Random.Range(-0.5f, 0.5f) * (width - toothWidth);
+            // 부모 배율을 나눠 로컬 크기·위치를 m 단위로 맞춥니다.
+            tooth.transform.localPosition = new Vector3(across / width, UnityEngine.Random.Range(-0.2f, 0.2f), end * (0.5f + toothLength * 0.5f / length));
+            tooth.transform.localRotation = Quaternion.Euler(UnityEngine.Random.Range(-8f, 8f), UnityEngine.Random.Range(-12f, 12f), 0f);
+            tooth.transform.localScale = new Vector3(toothWidth / width, UnityEngine.Random.Range(0.4f, 0.8f), toothLength / length);
+            tooth.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
+            var renderer = tooth.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            SetWoodTiling(renderer, block, toothWidth, toothLength);
+        }
+    }
+
+    // 큐브 UV(면마다 0~1)에 나무 텍스처가 m 단위 크기로 보이게 타일링을 맞춥니다(관 본체는 1m에 한 번).
+    private static void SetWoodTiling(Renderer renderer, MaterialPropertyBlock block, float width, float length)
+    {
+        renderer.GetPropertyBlock(block);
+        block.SetVector("_BaseMap_ST", new Vector4(Mathf.Max(0.02f, width), Mathf.Max(0.02f, length), UnityEngine.Random.value, UnityEngine.Random.value));
+        renderer.SetPropertyBlock(block);
     }
 
     // 상자 메시의 맨 위 면(가장 높은 정점들로만 이뤄진 삼각형)을 지워 뚫린 하늘이 보이게 합니다.
@@ -587,6 +777,11 @@ public sealed class BreakableCoffin : MonoBehaviour
             return cubeMesh;
         }
     }
+
+#if UNITY_EDITOR
+    /// <summary>개발용(자동 점검 9c): 망치 없이 뚜껑을 한 번 칩니다.</summary>
+    public void DevHitOnce() => DebugHitOnce();
+#endif
 
     [ContextMenu("테스트: 뚜껑 한 번 치기 (Play 중)")]
     private void DebugHitOnce()

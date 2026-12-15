@@ -1,5 +1,21 @@
 # 개발 로그
 
+## 2026-12-15 (3) — [step13] 관 나무 재질·맞은 자리 흠집·흙·뚜껑 처짐·판자 조각 (고도화 3단계) [PC 검증 필요] [VR 검증 필요]
+
+- 20:22 step12(손 쥐는 자세) 보류, step13 계획 설명 → 20:25 사용자 결정: 팀원이 만드는 부서지는 뚜껑 에셋 없음 → 판자 조각까지 진행, 흙 연출 넣기(추천), 손톱 긁힌 자국은 넣지 않음(기본), step11 병합·브랜치도 AI가 진행.
+- step11 PR #14 merge commit(ef46d5b)으로 main 병합, 원격 브랜치 삭제, main Pull → 브랜치 feature/step13-coffin-wood.
+- 조사: 관 = ProBuilder 상자 Box(0.7×0.5×2.2m, UV 1m당 한 번) + 뚜껑 안쪽 면 CoffinInteriorCover(Quad, 자식 Clue_Lid), 둘 다 재질 Planks024C_1K-JPG_Color(셰이더 ProBuilder6/Standard Vertex Color, 색 맵만). 관 파괴는 이미 금(맞은 자리)·빛 샘·떨림·상자 조각·빛 쏟아짐이 있음.
+- 수정:
+  - 나무 재질: `Assets/_Project/Art/CoffinWood/` T_CoffinWood_Albedo.jpg(색 × AO 0.85를 미리 곱함), T_CoffinWood_Normal.jpg(NormalGL 복사, 노멀 맵 가져오기), T_CoffinWood_SpecGloss.png(RGB 약한 반사 0.05~0.17, A 매끈함 (1−거칠기)×0.55). 모두 ambientCG Planks024C(CC0)에서 만듦, 1024·이방성 4. `Assets/Resources/BuriedFx/M_CoffinWood.mat`(SimpleLit, _NORMALMAP·_SPECGLOSSMAP — Quest에서도 가볍게). CoffinWoodFx가 실행할 때 예전 재질을 쓰는 렌더러를 새 재질로 바꿈(씬 그대로).
+  - 맞은 자리 흠집: 칠 때마다 맞은 자리에 약 8.5×5.5cm 판(결 방향으로 길쭉, ±25% 크기, ±12° 회전), 코드로 그린 그림 3가지(가운데 눌려 어둡고 가장자리·결 갈라짐은 갓 드러난 밝은 나무, 요철 포함), `M_CoffinDent.mat`(SimpleLit 잘라 내기). 금보다 뚜껑 쪽에 붙여 금이 위에 그려짐. 부서지면 사라짐.
+  - 흙: 2번째 타격부터 맞은 자리마다 흙 가루가 흘러내림(자리당 초당 6개 × (타격−1)), 칠 때마다 가루 24·덩어리 3, 뚜껑이 내려앉을 때 가루 12, 부서질 때 가루 160·덩어리 18. 중력 1, 관 바닥 판에 부딪혀 멈춤, 2.5~4초 뒤 사라짐.
+  - 뚜껑 처짐(BreakableCoffin): 3번째 타격부터 타격마다 1.2cm(최대 2cm) 0.3초에 걸쳐 내려앉음(금·흠집·단서 판 함께). 떨림과 합쳐 ApplyLidPose.
+  - 판자 조각(BreakableCoffin): 상자 8조각 대신 너비 방향 판자 5개 × 길이 방향 3조각(부러지는 자리 조금씩 다르게), 부러진 끝에 나무 가시 2~3개, 나무 재질 타일링을 조각 크기에 맞춤. plankPieces로 예전 방식으로 되돌릴 수 있음.
+  - 소리(선택): Resources/BuriedSfx/Cut에 `wood_creak`(삐걱), `soil_trickle`(흙 흐르는 소리)가 있으면 씀. 없으면 소리 없이(코드로 만든 소리는 쓰지 않음 — step10에서 코드 소리가 어색하다는 의견).
+  - 자동 점검 9a `관 재질·파괴 단계`, 9c `관 한 번 치기`(망치 없이, 타이틀이면 시작). 메뉴가 이름순이라 9a·9c로 붙임.
+- 확인(20:36~20:40, AI 화면 조작): 컴파일 오류 0. 첫 점검 11/13 — (1) SimpleLit의 _SpecularHighlights는 0이 '반사 켬'(1은 끔)이라 URP가 가져올 때 _SPECGLOSSMAP을 꺼 버림 → 0으로 고침, (2) 흙 입자 충돌 면이 관 바닥 판보다 먼저 연결되려다 비어 있음 → 바닥 판이 생기면 연결(Update에서 재시도). 다시 점검 9a = 13/13(재질 2개 교체, 키워드 _NORMALMAP·_SPECGLOSSMAP, 흠집 그림 3, 3번 친 뒤 흠집 3·흙 자리 2·처짐 1.2cm·흙 입자 86개). 게임 화면: 관 벽·뚜껑에 나뭇결·판자 틈이 보임, 3번째 타격 뒤 금 사이 빛, 4번째 타격에 끝이 쪼개진 긴 판자 조각들이 튀고 하늘이 보임.
+- 확인하지 못한 것: 흠집을 가까이서 본 모양(뚜껑이 시점 밖), 흙 양이 거슬리지 않는지, 소리 파일(wood_creak·soil_trickle)은 아직 없음, Quest 성능.
+
 ## 2026-12-15 (2) — [step11] 라이터 불빛·불꽃 다듬기 (고도화 1단계) [PC 검증 필요] [VR 검증 필요]
 
 - 고도화 계획(사용자 승인 19:28 "추천대로"): 0 Quest 성능 기준 측정(기기 대여 때) → step11 라이터 불빛·불꽃 → step12 손 쥐는 자세 → step13 관 재질·파괴 단계 → step14 공기·마무리. Quest 빌드 테스트는 지금 못 해 PC·Meta XR Simulator 기준으로 가볍게 만들고, Quest 확인은 VR_CHECKLIST "Quest 3S 몰아서 확인할 목록"에 모아 한 번에. 에셋은 무료(CC0)만. 시점(카메라)은 흔들지 않음(멀미).
