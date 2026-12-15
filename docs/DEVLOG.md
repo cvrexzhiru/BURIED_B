@@ -62,7 +62,8 @@
   - 다음에 할 일: ① 사용자가 2분 플레이 느낌 확인(긴장 숨 1분, 증상 1분 40초, 실패 2분) ② GitHub Desktop 커밋·푸시(소리 WAV·.meta 포함, 씬 변경 없음) ③ 원본 mp3를 Resources 밖으로 옮길지 결정 ④ PR → main merge commit ⑤ Quest 3S 실기기 확인(소리 크기, 효과 성능, APK에서 효과 재질).
   - 자동 점검 메뉴: 1 막기, 2 흔들림, 3 소리·효과, 4 소리 출력 진단, 5 제한 시간·탈출 실패, 6 실패 연출 바로 보기, 7 소리 파일 조각, 8 탈출 연출 바로 보기.
 - 재개(2026-12-15 16:54): 사용자가 04:40에 2~6차를 커밋·푸시함(72f24af, 로컬 = origin). AGENTS.md 사실 갱신(산소 켜면 2분/끄면 4분·20초 기준, 실패 6초·탈출 때 소리 끄기, BuriedSfx·DevAudioProbe·소리 스크립트 설명).
-- 사용자 확인(17:05): 2분 플레이 느낌 괜찮음. 결정: 원본 mp3 4개(약 5MB)를 빌드에서 빼려고 `Assets/Resources/BuriedSfx/` → `Assets/_Project/Audio/Source/`로 옮김(Unity Project 창에서 사용자가 이동, .meta 함께 → GUID 유지). 게임은 `Resources/BuriedSfx/Cut` 조각만 씀. BuriedSfx.cs 맨 위 주석의 "같은 폴더" 문구는 다음 코드 수정 때 고침. 빌드 크기를 줄이려면 원본을 Resources 밖(예: Assets/Audio/Source)으로 옮겨도 됨(코드는 Cut만 씀).
+- 사용자 확인(17:05): 2분 플레이 느낌 괜찮음. 결정: 원본 mp3 4개(약 5MB)를 빌드에서 빼려고 `Assets/Resources/BuriedSfx/` → `Assets/_Project/Audio/Source/`로 옮김(Unity Project 창에서 사용자가 이동, .meta 함께 → GUID 유지). 게임은 `Resources/BuriedSfx/Cut` 조각만 씀. BuriedSfx.cs 맨 위 주석의 "같은 폴더" 문구는 다음 코드 수정 때 고침.
+- 병합(18:55~19:00, 사용자 요청으로 AI가 화면 조작): 원본 mp3 4개를 Unity Project 창에서 `_Project/Audio/Source`로 이동(.meta 함께), 자동 점검 7 = 10/10 → 커밋 05e50d8 푸시 → PR #13 생성 → merge commit으로 main 병합(95d8740) → 원격 feature/step10-sound-fx 삭제 → GitHub Desktop에서 main으로 바꾸고 Fetch·Pull → Unity 컴파일 오류 0. 로컬 브랜치 feature/step10-sound-fx는 남아 있음(필요 없으면 삭제). 이 기록 줄은 main에 아직 커밋 전. 빌드 크기를 줄이려면 원본을 Resources 밖(예: Assets/Audio/Source)으로 옮겨도 됨(코드는 Cut만 씀).
 
 ## 2026-12-14 (6) — [step9] 닿으면 양철통이 흔들림 (3단계) [PC 검증 완료] [VR 검증 필요]
 
