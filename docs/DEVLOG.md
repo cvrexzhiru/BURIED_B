@@ -1,5 +1,21 @@
 # 개발 로그
 
+## 2026-12-15 (2) — [step11] 라이터 불빛·불꽃 다듬기 (고도화 1단계) [PC 검증 필요] [VR 검증 필요]
+
+- 고도화 계획(사용자 승인 19:28 "추천대로"): 0 Quest 성능 기준 측정(기기 대여 때) → step11 라이터 불빛·불꽃 → step12 손 쥐는 자세 → step13 관 재질·파괴 단계 → step14 공기·마무리. Quest 빌드 테스트는 지금 못 해 PC·Meta XR Simulator 기준으로 가볍게 만들고, Quest 확인은 VR_CHECKLIST "Quest 3S 몰아서 확인할 목록"에 모아 한 번에. 에셋은 무료(CC0)만. 시점(카메라)은 흔들지 않음(멀미).
+- 결정: 불빛 그림자는 PC 그래픽 설정(PC_RPAsset, 추가 불빛 그림자 지원)에서만 켜고 Quest(Mobile_RPAsset, 지원 안 함)는 꺼 둔 채 기기 확인 때 결정. 불꽃 느낌은 실제 라이터처럼 작고 차분하게, 남은 20초부터만 불안하게.
+- 브랜치 feature/step11-lighter-light(main 95d8740에서). 씬 변경 없음.
+- 지금 상태(조사): 불빛 = IgnitionPoint의 점광원(주황, 밝기 1.5, 거리 0.55m, 그림자 없음), 불꽃 = FlameVisualPivot 아래 Quad 한 장(셰이더 BURIED/Lighter Flame, 이미 세로축으로 눈을 향하고 끝이 살짝 흔들림). 연료(산소)에 따라 크기·밝기가 선형으로 줄어듦(LighterController).
+- 수정:
+  - LighterFlameFx(새, BuriedFx가 라이터에 붙임): 불빛 밝기 일렁임(평소 ±7%, 불안정 ±30%, Perlin 두 겹), 불빛 위치 3mm 흔들림(보이는 불꽃은 제자리), 움직임 반응(수평 속도 1m/s당 불꽃 끝 1.2cm 반대로 휨·최대 2cm, 0.6~2.2m/s에서 불빛 최대 45% 약해졌다 돌아옴), 불안정(켜 둔 채 남은 20초→2초, 불꽃 높이 0.75배, 1초에 최대 1.3번 꺼질 듯 깜빡임), 작은 연기(초당 5~12개, 옅은 갈회색), 불빛 그림자(그래픽 설정이 지원할 때만: Soft, 강도 0.8, 해상도는 설정 기본 단계(PC 중간 512), near 0.1m, 편향 0.04/0.3).
+  - LighterFlame.shader: 아래쪽 파란 심지, 여러 빠르기 흔들림·폭 출렁임·끝 날름거림, 정점에서 _Lean만큼 휨, _HeightMul, _Unsteady. 값은 MaterialPropertyBlock으로(재질 파일은 그대로).
+  - LighterController: FlameLight·FlameRenderer·FlamePivot 공개, 에디터 전용 DevIgnoreHeld(손에 안 들어도 켜 둠).
+  - GameFlowManager: 에디터 전용 DevStartAndLight. 자동 점검 9 `불빛·불꽃`, 9b `라이터 시험 켜기·끄기`(Unity 메뉴가 이름순이라 "10."이 "1." 뒤에 붙어 9b로 함). DevIgnoreHeld는 Play를 다시 시작하면 꺼짐.
+- 확인(19:36, AI 화면 조작): 첫 컴파일에서 URP 그림자 해상도 단계가 읽기 전용이라 오류 → 그 줄을 빼고 설정 기본 단계 사용 → 컴파일 오류 0. Play → 9b로 바닥에 놓인 라이터를 켬(켜짐, 그림자 Soft) → 자동 점검 9 = 12/12(평소 0.94~1.04, 불안정 0.74~1.19, 1m/s 1.2cm 휨, 3m/s 45% 약해짐, 남은 10초 불안정 0.58, 실제 일렁임 배수 1.02). 게임 화면에서 불빛이 관 벽을 비추는 것 확인.
+- 확인하지 못한 것: 불꽃을 가까이서 본 모양(파란 심지·날름거림), 휘두를 때 휨, 그림자 자국·떠 보임, 연기 느낌(사용자 Meta XR Simulator 확인), Quest 성능.
+- 사용자 확인(20:18): 테스트 결과 괜찮음. 커밋·푸시 완료(브랜치 feature/step11-lighter-light, PR 전).
+- step12 손 쥐는 자세 계획(쥔 손 보이기·라이터 엄지는 바퀴 위·점화 엄지 동작·망치 주먹 쥐기·손가락 마디 자동 찾기)은 사용자 결정으로 **보류**(20:22). 다음은 step13 관 재질·파괴 단계 계획부터.
+
 ## 2026-12-15 — [step10] 라이터 점화 연출·관 타격 부스러기·소리·제한 시간 [PC 검증 완료(자동 점검)] [VR 검증 필요]
 
 - 브랜치: feature/step10-sound-fx (main에서). 2026-12-14 PR #10~#12(step6·title-menu·tincan)를 merge commit으로 main에 병합함. (5)(6) 태그를 [PC 검증 완료]로 고침(자동 점검 54/54·19/19).
@@ -62,7 +78,8 @@
   - 다음에 할 일: ① 사용자가 2분 플레이 느낌 확인(긴장 숨 1분, 증상 1분 40초, 실패 2분) ② GitHub Desktop 커밋·푸시(소리 WAV·.meta 포함, 씬 변경 없음) ③ 원본 mp3를 Resources 밖으로 옮길지 결정 ④ PR → main merge commit ⑤ Quest 3S 실기기 확인(소리 크기, 효과 성능, APK에서 효과 재질).
   - 자동 점검 메뉴: 1 막기, 2 흔들림, 3 소리·효과, 4 소리 출력 진단, 5 제한 시간·탈출 실패, 6 실패 연출 바로 보기, 7 소리 파일 조각, 8 탈출 연출 바로 보기.
 - 재개(2026-12-15 16:54): 사용자가 04:40에 2~6차를 커밋·푸시함(72f24af, 로컬 = origin). AGENTS.md 사실 갱신(산소 켜면 2분/끄면 4분·20초 기준, 실패 6초·탈출 때 소리 끄기, BuriedSfx·DevAudioProbe·소리 스크립트 설명).
-- 사용자 확인(17:05): 2분 플레이 느낌 괜찮음. 결정: 원본 mp3 4개(약 5MB)를 빌드에서 빼려고 `Assets/Resources/BuriedSfx/` → `Assets/_Project/Audio/Source/`로 옮김(Unity Project 창에서 사용자가 이동, .meta 함께 → GUID 유지). 게임은 `Resources/BuriedSfx/Cut` 조각만 씀. BuriedSfx.cs 맨 위 주석의 "같은 폴더" 문구는 다음 코드 수정 때 고침. 빌드 크기를 줄이려면 원본을 Resources 밖(예: Assets/Audio/Source)으로 옮겨도 됨(코드는 Cut만 씀).
+- 사용자 확인(17:05): 2분 플레이 느낌 괜찮음. 결정: 원본 mp3 4개(약 5MB)를 빌드에서 빼려고 `Assets/Resources/BuriedSfx/` → `Assets/_Project/Audio/Source/`로 옮김(Unity Project 창에서 사용자가 이동, .meta 함께 → GUID 유지). 게임은 `Resources/BuriedSfx/Cut` 조각만 씀. BuriedSfx.cs 맨 위 주석의 "같은 폴더" 문구는 다음 코드 수정 때 고침.
+- 병합(18:55~19:00, 사용자 요청으로 AI가 화면 조작): 원본 mp3 4개를 Unity Project 창에서 `_Project/Audio/Source`로 이동(.meta 함께), 자동 점검 7 = 10/10 → 커밋 05e50d8 푸시 → PR #13 생성 → merge commit으로 main 병합(95d8740) → 원격 feature/step10-sound-fx 삭제 → GitHub Desktop에서 main으로 바꾸고 Fetch·Pull → Unity 컴파일 오류 0. 로컬 브랜치 feature/step10-sound-fx는 남아 있음(필요 없으면 삭제). 이 기록 줄은 main에 아직 커밋 전. 빌드 크기를 줄이려면 원본을 Resources 밖(예: Assets/Audio/Source)으로 옮겨도 됨(코드는 Cut만 씀).
 
 ## 2026-12-14 (6) — [step9] 닿으면 양철통이 흔들림 (3단계) [PC 검증 완료] [VR 검증 필요]
 

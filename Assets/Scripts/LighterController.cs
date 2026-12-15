@@ -61,6 +61,13 @@ public class LighterController : MonoBehaviour
     /// <summary>불꽃 위치. 불빛 Light가 없으면 라이터 위치.</summary>
     public Vector3 FlamePosition => lighterFlame != null ? lighterFlame.transform.position : transform.position;
 
+    /// <summary>불빛(점광원). step11 LighterFlameFx가 일렁임·그림자에 씁니다.</summary>
+    public Light FlameLight => lighterFlame;
+    /// <summary>보이는 불꽃 판(셰이더 BURIED/Lighter Flame)</summary>
+    public Renderer FlameRenderer => flameVisual;
+    /// <summary>불꽃 판의 기준점(연료에 따라 크기가 바뀜)</summary>
+    public Transform FlamePivot => flameVisualPivot;
+
     /// <summary>현재 불빛 세기(0~1). 꺼져 있으면 0, 연료가 줄면 함께 약해집니다.</summary>
     public float LightStrength =>
         !isLit ? 0f : (lighterFlame != null && litIntensity > 0f ? Mathf.Clamp01(lighterFlame.intensity / litIntensity) : 1f);
@@ -184,10 +191,23 @@ public class LighterController : MonoBehaviour
             Extinguished?.Invoke();
     }
 
+#if UNITY_EDITOR
+    /// <summary>개발용(자동 점검 9b): 켜면 손에 들지 않아도 불을 켜 둘 수 있습니다. 에디터에서만.</summary>
+    public static bool DevIgnoreHeld;
+
+    // Play를 다시 시작하면 꺼 둡니다(도메인 다시 불러오기를 끈 설정에서도 남지 않게).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetDevFlags() => DevIgnoreHeld = false;
+#endif
+
     private bool CanIgnite()
     {
-        return lighterInteraction != null && lighterInteraction.IsHeld &&
-               oxygenManager != null && oxygenManager.HasOxygenRemaining;
+        bool held = lighterInteraction != null && lighterInteraction.IsHeld;
+#if UNITY_EDITOR
+        if (DevIgnoreHeld)
+            held = true;
+#endif
+        return held && oxygenManager != null && oxygenManager.HasOxygenRemaining;
     }
 
     private void Extinguish()

@@ -115,4 +115,35 @@ public static class BuriedSelfTestMenu
 
         flow.DevForceEscape();
     }
+
+    [MenuItem("BURIED/자동 점검/9. 불빛·불꽃 (Play 중)")]
+    private static void RunFlame()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunFlameTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/9b. 라이터 시험 켜기·끄기 (Play 중, 손에 안 들어도)")]
+    private static void ToggleTestLight()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        GameFlowManager flow = UnityEngine.Object.FindFirstObjectByType<GameFlowManager>();
+        if (flow == null)
+        {
+            UnityEngine.Debug.LogWarning("[자동 점검] 라이터 시험 켜기 — GameFlowManager가 없습니다.");
+            return;
+        }
+
+        flow.DevStartAndLight(!LighterController.DevIgnoreHeld);
+    }
 }

@@ -332,6 +332,102 @@ public static class DevSelfTests
         Finish(null);
     }
 
+    /// <summary>9: step11 라이터 불빛·불꽃(일렁임, 움직임 반응, 남은 산소 불안정, 그림자, 연기, 셰이더 값).</summary>
+    public static void RunFlameTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 불빛·불꽃 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>();
+        LighterFlameFx fx = lighter != null ? lighter.GetComponent<LighterFlameFx>() : null;
+        Check(fx != null, "LighterFlameFx가 라이터에 붙음", lighter != null ? lighter.name : "라이터 없음");
+        if (fx == null)
+        {
+            Finish("LighterFlameFx가 없어 나머지를 건너뜁니다.");
+            return;
+        }
+
+        Check(lighter.FlameLight != null && lighter.FlameRenderer != null && lighter.FlamePivot != null, "불빛·불꽃 판·기준점을 찾음",
+            $"불빛 {(lighter.FlameLight != null ? lighter.FlameLight.name : "없음")}, 판 {(lighter.FlameRenderer != null ? lighter.FlameRenderer.name : "없음")}");
+
+        // 일렁임 범위
+        float minN = 9f, maxN = -9f, minU = 9f, maxU = -9f;
+        for (int i = 0; i < 400; i++)
+        {
+            float t = i * 0.1f;
+            float n = fx.FlickerAt(t, 0f);
+            float u = fx.FlickerAt(t, 1f);
+            minN = Mathf.Min(minN, n); maxN = Mathf.Max(maxN, n);
+            minU = Mathf.Min(minU, u); maxU = Mathf.Max(maxU, u);
+        }
+
+        Check(minN >= 0.9f && maxN <= 1.1f && maxN - minN > 0.03f, "평소 불빛 일렁임은 작게(±10% 안)", $"{minN:F2}~{maxN:F2}");
+        Check(maxU - minU > (maxN - minN) * 2f && minU >= 0.6f, "불안정할 때 더 크게 일렁임", $"{minU:F2}~{maxU:F2}");
+
+        // 움직임 반응
+        Vector3 lean1 = fx.TargetLean(new Vector3(1f, 0f, 0f));
+        Vector3 leanFast = fx.TargetLean(new Vector3(0f, 0f, 10f));
+        Vector3 leanUp = fx.TargetLean(new Vector3(0f, 3f, 0f));
+        Check(lean1.x < 0f && Mathf.Abs(lean1.magnitude - 0.012f) < 0.001f && leanFast.z < 0f && leanFast.magnitude <= 0.0201f && leanUp.magnitude < 1e-5f,
+            "움직이면 불꽃 끝이 반대쪽으로 휨(최대 2cm, 위아래는 안 휨)",
+            $"1m/s {lean1.magnitude * 100f:F1}cm, 10m/s {leanFast.magnitude * 100f:F1}cm, 위로 {leanUp.magnitude * 100f:F1}cm");
+        float dimSlow = fx.TargetDim(0.3f);
+        float dimFast = fx.TargetDim(3f);
+        Check(dimSlow <= 0f && dimFast > 0.3f && dimFast < 0.6f, "빠르게 움직이면 잠깐 약해짐(천천히는 그대로)", $"0.3m/s {dimSlow:F2}, 3m/s {dimFast:F2}");
+
+        // 남은 산소에 따른 불안정
+        OxygenManager oxygen = Object.FindFirstObjectByType<OxygenManager>();
+        if (oxygen != null)
+        {
+            float u100 = fx.UnsteadyFor(1f);
+            float u30 = fx.UnsteadyFor(oxygen.FractionForLitSeconds(30f));
+            float u10 = fx.UnsteadyFor(oxygen.FractionForLitSeconds(10f));
+            float u1 = fx.UnsteadyFor(oxygen.FractionForLitSeconds(1f));
+            Check(u100 <= 0f && u30 <= 0f && u10 > 0.1f && u10 < 0.9f && u1 >= 0.99f, "켜 둔 채 남은 20초부터 불꽃이 불안정해짐",
+                $"가득 {u100:F2}, 30초 {u30:F2}, 10초 {u10:F2}, 1초 {u1:F2}");
+        }
+
+        float hNormal = fx.HeightFor(1f, 0f, 0f, 1f);
+        float hUnsteady = fx.HeightFor(1f, 0f, 1f, 1f);
+        float hDip = fx.HeightFor(1f, 0f, 1f, 0.4f);
+        Check(Mathf.Abs(hNormal - 1f) < 0.001f && hUnsteady < 0.8f && hDip < hUnsteady, "불안정·깜빡임 때 불꽃이 작아짐",
+            $"평소 {hNormal:F2}, 불안정 {hUnsteady:F2}, 깜빡임 {hDip:F2}");
+
+        // 그림자
+        if (LighterFlameFx.PipelineSupportsShadows)
+            Check(fx.ShadowsEnabled, "불빛 그림자 켜짐(PC 설정)", fx.FlameLight != null ? fx.FlameLight.shadows.ToString() : "불빛 없음");
+        else
+            Check(!fx.ShadowsEnabled, "불빛 그림자 꺼짐(Quest 설정, 정상)", "그래픽 설정이 추가 불빛 그림자를 지원하지 않음");
+
+        // 연기·셰이더
+        ParticleSystemRenderer smokeRenderer = fx.Smoke != null ? fx.Smoke.GetComponent<ParticleSystemRenderer>() : null;
+        Check(fx.Smoke != null && smokeRenderer != null && smokeRenderer.sharedMaterial != null, "작은 연기 입자 준비됨",
+            fx.Smoke != null ? $"최대 {fx.Smoke.main.maxParticles}개" : "없음");
+        Material flameMat = lighter.FlameRenderer != null ? lighter.FlameRenderer.sharedMaterial : null;
+        Check(flameMat != null && flameMat.HasProperty("_Lean") && flameMat.HasProperty("_HeightMul") && flameMat.HasProperty("_Unsteady") && flameMat.HasProperty("_BaseColor"),
+            "불꽃 셰이더가 새 값(휨·높이·불안정·파란 심지)을 가짐", flameMat != null ? flameMat.shader.name : "재질 없음");
+
+        // 실제로 켜져 있을 때만
+        if (lighter.IsLit)
+        {
+            Check(lighter.FlameLight != null && lighter.FlameLight.intensity > 0f && Mathf.Abs(fx.CurrentLightFactor - 1f) > 0.0001f,
+                "켜진 불빛이 실제로 일렁이는 중", $"밝기 {lighter.FlameLight.intensity:F2}, 배수 {fx.CurrentLightFactor:F2}, 높이 {fx.CurrentHeightMul:F2}");
+        }
+        else
+        {
+            Report.AppendLine($"{Tag} 참고 — 라이터가 꺼져 있어 '실제로 일렁이는 중' 항목은 건너뜀(메뉴 9b로 켠 뒤 다시 실행).");
+        }
+
+        Finish(null);
+    }
+
     /// <summary>7: 사용자가 고른 소리 파일 조각(Resources/BuriedSfx/Cut)이 상황별로 연결됐는지 점검합니다.</summary>
     public static void RunSoundFileTests()
     {

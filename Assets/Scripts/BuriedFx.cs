@@ -30,7 +30,10 @@ public static class BuriedFx
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         foreach (LighterController lighter in Object.FindObjectsByType<LighterController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
             AddOnce<LighterIgnitionFx>(lighter.gameObject, scene);
+            AddOnce<LighterFlameFx>(lighter.gameObject, scene); // step11 불빛 일렁임·움직임 반응·연기·그림자
+        }
         foreach (BreakableCoffin coffin in Object.FindObjectsByType<BreakableCoffin>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             AddOnce<CoffinHitDebris>(coffin.gameObject, scene);
         foreach (HangingTinCanController can in Object.FindObjectsByType<HangingTinCanController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
