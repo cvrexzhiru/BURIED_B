@@ -98,6 +98,34 @@ public sealed class BreakableCoffin : MonoBehaviour
     public event Action<int, int> Hit;
     public event Action Broken;
 
+    /// <summary>뚜껑이 맞은 자리(월드)와 타격 횟수. 부스러기 연출(CoffinHitDebris)이 받습니다.</summary>
+    public event Action<Vector3, int> HitAtPoint;
+
+    /// <summary>관 내부 영역(부스러기가 떨어질 바닥을 정할 때 씀)</summary>
+    public BoxCollider CoffinInterior => coffinInterior;
+
+    /// <summary>뚜껑 안쪽면 가운데(월드). 뚜껑 정보가 없으면 관 내부 윗면 가운데</summary>
+    public Vector3 LidCenter
+    {
+        get
+        {
+            if (coffinInterior != null)
+            {
+                Vector3 top = coffinInterior.center + Vector3.up * (coffinInterior.size.y * 0.5f);
+                return coffinInterior.transform.TransformPoint(top);
+            }
+
+            return lidSurface != null ? lidSurface.position : transform.position;
+        }
+    }
+
+    /// <summary>타격마다 나오는 물리 나무 조각 수. 부스러기 연출(CoffinHitDebris)이 가루 느낌을 위해 실행 중에 줄입니다(씬 값은 그대로).</summary>
+    public int SplintersPerHit
+    {
+        get => splintersPerHit;
+        set => splintersPerHit = Mathf.Clamp(value, 0, 8);
+    }
+
     public int HitCount { get; private set; }
     public int HitsToBreak => hitsToBreak;
     public bool IsBroken { get; private set; }
@@ -145,6 +173,7 @@ public sealed class BreakableCoffin : MonoBehaviour
         SpawnCrack(worldPoint);
         SpawnSplinters(worldPoint);
         PlayClip(hitClip);
+        HitAtPoint?.Invoke(worldPoint, HitCount);
         if (shakeRoutine != null)
             StopCoroutine(shakeRoutine);
         shakeRoutine = StartCoroutine(ShakeRoutine());

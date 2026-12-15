@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
@@ -23,6 +25,33 @@ public class LighterController : MonoBehaviour
     [Header("점화 입력")]
     [SerializeField] private InputActionReference toggleAction;
 
+    [Header("점화 연출 (step10)")]
+    [Tooltip("켜면 버튼을 눌렀을 때 부싯돌을 몇 번 돌린(칙) 뒤 불이 붙습니다. 끄면 예전처럼 바로 붙습니다.")]
+    [SerializeField] private bool strikeBeforeIgnite = true;
+    [Tooltip("불이 붙기 전 부싯돌을 돌리는 횟수(칙 소리·스파크 횟수)")]
+    [SerializeField, Range(1, 4)] private int strikeCount = 2;
+    [Tooltip("칙(딸깍)과 칙 사이 간격(초). 점화 소리 파일의 두 번째 딸깍을 이 시간에 냅니다.")]
+    [SerializeField, Range(0.05f, 0.6f)] private float strikeSpacing = 0.33f;
+    [Tooltip("마지막 칙 뒤 불이 붙기까지(초). 기본값이면 버튼을 누르고 약 0.4초 뒤 불이 붙습니다.")]
+    [SerializeField, Range(0f, 0.5f)] private float igniteAfterLastStrike = 0.07f;
+
+    /// <summary>부싯돌을 돌린 순간(0부터 센 번호). 소리·스파크(LighterIgnitionFx)가 받습니다.</summary>
+    public event Action<int> Struck;
+    /// <summary>꺼져 있다가 불이 붙은 순간</summary>
+    public event Action Ignited;
+    /// <summary>켜져 있다가 꺼진 순간</summary>
+    public event Action Extinguished;
+
+    /// <summary>부싯돌을 돌리는 중(아직 불은 안 붙음)</summary>
+    public bool IsIgniting => ignitionRoutine != null;
+    /// <summary>버튼을 눌러 불이 붙기까지 걸리는 시간(초)</summary>
+    public float IgnitionDuration => strikeBeforeIgnite ? (strikeCount - 1) * strikeSpacing + igniteAfterLastStrike : 0f;
+    /// <summary>라이터를 쥔 손(진동용). 쥐지 않았으면 null</summary>
+    public bool? HeldByLeftHand => lighterInteraction == null || !lighterInteraction.IsHeld
+        ? (bool?)null
+        : lighterInteraction.IsHeldByLeftHand;
+
+    private Coroutine ignitionRoutine;
     private bool isLit;
     private Vector3 fullFlameLocalScale;
 
@@ -80,7 +109,46 @@ public class LighterController : MonoBehaviour
         if (!IsFromHoldingHand(context.control))
             return;
 
-        SetLit(!isLit);
+        if (isLit)
+        {
+            SetLit(false);
+        }
+        else if (!strikeBeforeIgnite)
+        {
+            SetLit(true);
+        }
+        else if (ignitionRoutine == null && CanIgnite())
+        {
+            // 부싯돌을 돌리는 중에 다시 누르면 무시합니다(두 번 눌러 바로 꺼지는 일 방지).
+            ignitionRoutine = StartCoroutine(IgnitionRoutine());
+        }
+    }
+
+    private IEnumerator IgnitionRoutine()
+    {
+        for (int i = 0; i < strikeCount; i++)
+        {
+            Struck?.Invoke(i);
+            yield return new WaitForSeconds(i < strikeCount - 1 ? strikeSpacing : igniteAfterLastStrike);
+            if (!CanIgnite())
+            {
+                // 도중에 라이터를 놓았거나 산소가 다 떨어짐 → 불은 붙지 않음
+                ignitionRoutine = null;
+                yield break;
+            }
+        }
+
+        ignitionRoutine = null;
+        SetLit(true);
+    }
+
+    private void StopIgnition()
+    {
+        if (ignitionRoutine != null)
+        {
+            StopCoroutine(ignitionRoutine);
+            ignitionRoutine = null;
+        }
     }
 
     private bool IsFromHoldingHand(InputControl control)
@@ -104,8 +172,16 @@ public class LighterController : MonoBehaviour
 
     public void SetLit(bool lit)
     {
+        bool wasLit = isLit;
         isLit = lit && isActiveAndEnabled && CanIgnite();
+        if (!isLit)
+            StopIgnition();
         ApplyFlameState();
+
+        if (!wasLit && isLit)
+            Ignited?.Invoke();
+        else if (wasLit && !isLit)
+            Extinguished?.Invoke();
     }
 
     private bool CanIgnite()
@@ -173,7 +249,9 @@ public class LighterController : MonoBehaviour
             return;
         }
 
-        oxygenManager.AddPenalty(oxygenDrainWhileLit * Time.deltaTime);
+        // 제한 시간 방식이면 켜 둔 동안 산소가 litDrainMultiplier배로 줄도록 추가로 깎습니다(기본 2배).
+        float extra = oxygenManager.LitExtraDrainPerSecond;
+        oxygenManager.AddPenalty((extra >= 0f ? extra : oxygenDrainWhileLit) * Time.deltaTime);
         if (!oxygenManager.HasOxygenRemaining)
             Extinguish();
         else

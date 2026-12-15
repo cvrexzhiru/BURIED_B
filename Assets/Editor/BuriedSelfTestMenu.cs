@@ -29,4 +29,90 @@ public static class BuriedSelfTestMenu
 
         DevSelfTests.RunTinCanSwayTests();
     }
+
+    [MenuItem("BURIED/자동 점검/3. 소리·효과 (Play 중)")]
+    private static void RunSoundFx()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunSoundFxTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/4. 소리 출력 진단 (Play 중, 삐 소리)")]
+    private static void RunAudioProbe()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevAudioProbe.Run();
+    }
+
+    [MenuItem("BURIED/자동 점검/5. 제한 시간·탈출 실패 (Play 중)")]
+    private static void RunTimeLimit()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunTimeLimitTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/6. 탈출 실패 연출 바로 보기 (Play 중)")]
+    private static void RunForceFail()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        GameFlowManager flow = UnityEngine.Object.FindFirstObjectByType<GameFlowManager>();
+        if (flow == null)
+        {
+            UnityEngine.Debug.LogWarning("[자동 점검] 실패 연출 — GameFlowManager가 없습니다.");
+            return;
+        }
+
+        flow.DevForceFail();
+    }
+
+    [MenuItem("BURIED/자동 점검/7. 소리 파일 조각 (Play 중)")]
+    private static void RunSoundFiles()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunSoundFileTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/8. 탈출 연출 바로 보기 (Play 중)")]
+    private static void RunForceEscape()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        GameFlowManager flow = UnityEngine.Object.FindFirstObjectByType<GameFlowManager>();
+        if (flow == null)
+        {
+            UnityEngine.Debug.LogWarning("[자동 점검] 탈출 연출 — GameFlowManager가 없습니다.");
+            return;
+        }
+
+        flow.DevForceEscape();
+    }
 }

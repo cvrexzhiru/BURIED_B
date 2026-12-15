@@ -314,7 +314,7 @@ public sealed class HammerSwingVr : MonoBehaviour
         if (contactPending && Time.time - contactTime > 0.06f)
         {
             contactPending = false;
-            PlayClip(ContactClip, contactVolume);
+            PlayClip(ContactClip, ContactUsesFile ? contactVolume * 0.5f : contactVolume);
             Haptic(contactHaptic, 0.04f);
         }
 
@@ -329,7 +329,9 @@ public sealed class HammerSwingVr : MonoBehaviour
         contactPending = false;
         lastStrikeTime = Time.time;
         recoilStart = Time.time;
-        PlayClip(StrikeClip, strikeVolume);
+        // 나무 타격 파일 조각이 있으면 관(CoffinHitDebris)이 맞은 자리에서 내므로 여기서는 내지 않습니다(두 번 겹침 방지).
+        if (strikeClip != null || !BuriedSfx.Has("hammer_hit"))
+            PlayClip(StrikeClip, strikeVolume);
         StartCoroutine(StrikeHapticRoutine());
     }
 
@@ -381,10 +383,15 @@ public sealed class HammerSwingVr : MonoBehaviour
         }
     }
 
+    private bool ContactUsesFile => contactClip == null && BuriedSfx.Has("hammer_hit");
+
     private AudioClip ContactClip
     {
         get
         {
+            // 약하게 닿기만 한 소리도 같은 나무 타격 조각을 작게 씁니다(코드로 만든 소리와 섞여 어색하지 않게).
+            if (ContactUsesFile)
+                return BuriedSfx.Get("hammer_hit");
             if (contactClip == null)
                 contactClip = MakeKnock("HammerContact_Generated", 0.18f,
                     new[] { 230f, 410f, 740f }, new[] { 0.5f, 0.3f, 0.15f }, new[] { 30f, 40f, 55f },

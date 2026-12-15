@@ -48,8 +48,8 @@ public sealed class GameFlowManager : MonoBehaviour
     [SerializeField] private bool useTitleMenu = true;
     [Tooltip("타이틀 메뉴. 비어 있으면 같은 오브젝트에서 찾고, 없으면 실행할 때 붙입니다.")]
     [SerializeField] private TitleMenu titleMenu;
-    [Tooltip("산소가 다 떨어져 암전된 뒤 이 시간(초)이 지나면 저절로 타이틀로 돌아갑니다. 0이면 트리거를 눌러야 돌아갑니다.")]
-    [SerializeField, Min(0f)] private float failAutoReturnDelay = 8f;
+    [Tooltip("\"탈출 실패\" 문구가 나온 뒤 이 시간(초)이 지나면 저절로 타이틀로 돌아갑니다. 0이면 트리거를 눌러야 돌아갑니다.")]
+    [SerializeField, Min(0f)] private float failReturnDelay = 6f;
     [Tooltip("탈출 문구가 나온 뒤 이 시간(초)이 지나면 저절로 타이틀로 돌아갑니다. 0이면 트리거를 눌러야 돌아갑니다.")]
     [SerializeField, Min(0f)] private float escapeAutoReturnDelay = 20f;
     [SerializeField] private string returnPrompt = "Pull the trigger to return to title\n(PC: Enter)";
@@ -58,6 +58,14 @@ public sealed class GameFlowManager : MonoBehaviour
     [Header("실패 후")]
     [Tooltip("암전이 시작된 뒤(또는 탈출 문구가 나온 뒤) 다시 시작 입력을 받기까지 기다리는 시간(초)입니다.")]
     [SerializeField, Min(0f)] private float restartDelay = 4f;
+    [Tooltip("산소가 다 떨어진 뒤 암전이 끝나면 띄울 문구")]
+    [SerializeField] private string failTitle = "FAILED TO ESCAPE";
+    [SerializeField] private string failTitleKorean = "탈출 실패";
+    [SerializeField] private Color failTextColor = new Color(0.78f, 0.16f, 0.12f, 1f);
+    [Tooltip("암전(EndHandler)을 찾지 못했을 때 문구를 띄우기까지 기다리는 시간(초)")]
+    [SerializeField, Min(0f)] private float failMessageFallbackDelay = 3f;
+    [Tooltip("문구가 나온 뒤 트리거로 타이틀에 돌아갈 수 있게 되기까지의 시간(초). 실수로 바로 넘어가지 않게 합니다.")]
+    [SerializeField, Min(0f)] private float failInputDelay = 1.5f;
 
     [Header("탈출 엔딩")]
     [Tooltip("관이 부서진 뒤 화면을 덮는 빛의 색입니다.")]
@@ -72,6 +80,10 @@ public sealed class GameFlowManager : MonoBehaviour
     [SerializeField] private string escapeTitleKorean = "탈출 성공";
     [SerializeField] private string escapePrompt = "Pull the trigger to play again\n(PC: Enter)";
     [SerializeField] private string escapePromptKorean = "트리거를 당겨 다시 시작\n(PC: Enter)";
+    [Tooltip("관이 부서진 뒤 모든 소리를 줄여 끄는 시간(초). 흰 빛이 화면을 덮는 동안 줄어들어 '탈출 성공' 문구가 나올 때는 조용합니다. 0이면 소리를 끄지 않습니다.")]
+    [SerializeField, Min(0f)] private float escapeSoundFadeTime = 1.2f;
+    [Tooltip("소리를 줄이기 시작하기 전 기다리는 시간(초). 관이 부서지는 소리가 들리게 합니다.")]
+    [SerializeField, Min(0f)] private float escapeSoundFadeDelay = 0.3f;
 
     [Header("개발용 (에디터에서만 적용)")]
     [Tooltip("켜면 에디터 Play 시 시작 화면과 눈 뜨기를 건너뛰고 바로 플레이합니다. 빌드에는 영향이 없습니다.")]
@@ -79,6 +91,8 @@ public sealed class GameFlowManager : MonoBehaviour
 
     public GameState State { get; private set; } = GameState.Title;
     public event Action<GameState> StateChanged;
+    /// <summary>"탈출 실패" 문구를 보여 주는 중이면 true(산소 결핍 흐림을 꺼서 글자가 또렷하게 보이게 함)</summary>
+    public bool FailMessageShown { get; private set; }
 
     private WorldTextPanel promptPanel;
     private Text titleLabel;
@@ -147,14 +161,36 @@ public sealed class GameFlowManager : MonoBehaviour
             return;
 
         SetLighterLocked(true);
+        HideHints(); // "라이터로 관 안을 비춰 보세요" 같은 안내가 탈출 문구와 겹치지 않게
         if (oxygenManager != null)
             oxygenManager.StopDepletion();
         SetState(GameState.Escaped);
         StartCoroutine(EscapeRoutine());
     }
 
+    /// <summary>탈출: 관이 부서지는 소리가 잠깐 들린 뒤 모든 소리(숨·불·심장 등)를 줄여 끕니다. 타이틀로 돌아가면 다시 켜짐.</summary>
+    private IEnumerator EscapeSoundFadeRoutine()
+    {
+        if (escapeSoundFadeDelay > 0f)
+            yield return new WaitForSeconds(escapeSoundFadeDelay);
+        float start = GameAudioSettings.SceneFade;
+        float t = 0f;
+        while (t < escapeSoundFadeTime && State == GameState.Escaped)
+        {
+            t += Time.deltaTime;
+            GameAudioSettings.SetSceneFade(Mathf.Lerp(start, 0f, t / escapeSoundFadeTime));
+            yield return null;
+        }
+
+        if (State == GameState.Escaped)
+            GameAudioSettings.SetSceneFade(0f);
+    }
+
     private IEnumerator EscapeRoutine()
     {
+        if (escapeSoundFadeTime > 0f)
+            StartCoroutine(EscapeSoundFadeRoutine());
+
         if (screenFader != null)
             yield return screenFader.FadeFlash(escapeFlashColor, 1f, escapeFlashDuration);
 
@@ -162,10 +198,13 @@ public sealed class GameFlowManager : MonoBehaviour
         if (screenFader != null)
             screenFader.SetWorldHidden(true, escapeBackgroundColor);
 
+        if (escapeSoundFadeTime > 0f)
+            GameAudioSettings.SetSceneFade(0f); // 문구가 나올 때는 반드시 조용하게
         ShowPrompt(true,
             UiTextSettings.Pick(textSettings, escapeTitleKorean, escapeTitle),
             string.Empty,
             escapeTextColor);
+        Debug.Log($"[게임 흐름] 탈출 성공 문구를 띄웠습니다(소리 {AudioListener.volume * 100f:F0}%).", this);
 
         if (screenFader != null)
             yield return screenFader.FadeFlash(escapeFlashColor, 0f, escapeRevealDuration);
@@ -189,6 +228,71 @@ public sealed class GameFlowManager : MonoBehaviour
     }
 
     private bool UseMenu => useTitleMenu && titleMenu != null;
+
+#if UNITY_EDITOR
+    /// <summary>개발용(자동 점검 5): 타이틀이면 게임을 시작하고, 플레이가 되면 산소를 바닥내 실패 연출을 바로 봅니다.</summary>
+    public void DevForceFail()
+    {
+        StartCoroutine(DevForceFailRoutine());
+    }
+
+    private IEnumerator DevForceFailRoutine()
+    {
+        if (State == GameState.Title)
+        {
+            if (UseMenu)
+                titleMenu.Hide(); // 메뉴의 "게임 시작"을 고른 것과 같게
+            OnMenuStartRequested();
+        }
+
+        float limit = Time.time + 20f;
+        while (State != GameState.Playing && Time.time < limit)
+            yield return null;
+        if (State != GameState.Playing || oxygenManager == null)
+        {
+            Debug.LogWarning("[자동 점검] 실패 연출 — 플레이 상태가 되지 않아 산소를 줄이지 못했습니다.", this);
+            yield break;
+        }
+
+        Debug.Log("[자동 점검] 실패 연출 — 산소를 0으로 만듭니다.", this);
+        oxygenManager.AddPenalty(oxygenManager.maxOxygen);
+    }
+
+    /// <summary>개발용(자동 점검 8): 타이틀이면 게임을 시작하고, 플레이가 되면 라이터를 켠 뒤 관을 부순 것처럼 탈출합니다.</summary>
+    public void DevForceEscape()
+    {
+        StartCoroutine(DevForceEscapeRoutine());
+    }
+
+    private IEnumerator DevForceEscapeRoutine()
+    {
+        if (State == GameState.Title)
+        {
+            if (UseMenu)
+                titleMenu.Hide();
+            OnMenuStartRequested();
+        }
+
+        float limit = Time.time + 20f;
+        while (State != GameState.Playing && Time.time < limit)
+            yield return null;
+        if (State != GameState.Playing)
+        {
+            Debug.LogWarning("[자동 점검] 탈출 연출 — 플레이 상태가 되지 않았습니다.", this);
+            yield break;
+        }
+
+        LighterController lighter = FindAnyObjectByType<LighterController>();
+        if (lighter != null)
+            lighter.SetLit(true); // 불 타는 소리가 나는 상태에서 꺼지는지 보려고
+        yield return new WaitForSeconds(2f);
+        Debug.Log($"[자동 점검] 탈출 연출 — 관을 부순 것처럼 탈출합니다(지금 소리 {AudioListener.volume * 100f:F0}%).", this);
+        TriggerEscape();
+        yield return new WaitForSeconds(escapeSoundFadeDelay + escapeSoundFadeTime + 0.1f);
+        AmbientSoundscape ambient = GetComponent<AmbientSoundscape>();
+        Debug.Log($"[자동 점검] 탈출 연출 — 소리 {AudioListener.volume * 100f:F0}%, 라이터 불 {(lighter != null && lighter.IsLit ? "켜짐" : "꺼짐")}, 숨 {(ambient != null && ambient.IsActive ? "남" : "멈춤")}", this);
+    }
+#endif
 
     private void EnterTitle()
     {
@@ -226,7 +330,7 @@ public sealed class GameFlowManager : MonoBehaviour
             if (!UseMenu)
                 StartCoroutine(WakeUpRoutine());
         }
-        else if (State == GameState.Failed && Time.time - failedTime >= restartDelay)
+        else if (State == GameState.Failed && FailMessageShown && Time.time >= restartAllowedTime)
         {
             Restart();
         }
@@ -243,11 +347,45 @@ public sealed class GameFlowManager : MonoBehaviour
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    private IEnumerator FailAutoReturnRoutine()
+    /// <summary>플레이 중 안내 문구(HintPresenter)를 모두 숨깁니다. 실패 문구와 겹치지 않게 합니다.</summary>
+    private static void HideHints()
     {
-        yield return new WaitForSeconds(failAutoReturnDelay);
-        if (State == GameState.Failed)
-            Restart();
+        foreach (HintPresenter hint in FindObjectsByType<HintPresenter>(FindObjectsSortMode.None))
+            hint.Hide();
+    }
+
+    private IEnumerator FailRoutine()
+    {
+        // 1) 암전이 끝날 때까지 기다립니다(EndHandler가 산소 고갈 이벤트로 화면을 어둡게 함).
+        EndHandler endHandler = FindAnyObjectByType<EndHandler>();
+        float wait = endHandler != null ? endHandler.FadeDuration + 0.5f : failMessageFallbackDelay;
+        yield return new WaitForSeconds(wait);
+        if (State != GameState.Failed)
+            yield break;
+
+        // 2) 세상을 숨기고(검은 배경), 암전 판을 치운 뒤 "탈출 실패" 문구를 띄웁니다.
+        if (screenFader != null)
+            screenFader.SetWorldHidden(true, Color.black);
+        if (endHandler != null)
+            endHandler.ClearOverlay();
+        HideHints();
+
+        FailMessageShown = true;
+        ShowPrompt(true,
+            UiTextSettings.Pick(textSettings, failTitleKorean, failTitle),
+            UseMenu ? UiTextSettings.Pick(textSettings, returnPromptKorean, returnPrompt)
+                    : UiTextSettings.Pick(textSettings, escapePromptKorean, escapePrompt),
+            failTextColor);
+        restartAllowedTime = Time.time + failInputDelay;
+        Debug.Log("[게임 흐름] 탈출 실패 문구를 띄웠습니다.", this);
+
+        // 3) 잠시 뒤 저절로 타이틀로 돌아갑니다(트리거를 누르면 더 빨리).
+        if (UseMenu && failReturnDelay > 0f)
+        {
+            yield return new WaitForSeconds(failReturnDelay);
+            if (State == GameState.Failed)
+                Restart();
+        }
     }
 
     private IEnumerator WakeUpRoutine()
@@ -292,8 +430,8 @@ public sealed class GameFlowManager : MonoBehaviour
         failedTime = Time.time;
         SetLighterLocked(true);
         SetState(GameState.Failed);
-        if (UseMenu && failAutoReturnDelay > 0f)
-            StartCoroutine(FailAutoReturnRoutine());
+        HideHints();
+        StartCoroutine(FailRoutine());
     }
 
     private void SetState(GameState next)

@@ -36,6 +36,7 @@ public sealed class TinCanSway : MonoBehaviour
     private TinCanChain chain;
     private TinCanBlocker blocker;
     private CombinationLockPuzzle puzzle;
+    private GameFlowManager flow;
     private HangingTinCanController can;
     private BoxCollider coffinInterior;
 
@@ -73,6 +74,7 @@ public sealed class TinCanSway : MonoBehaviour
         blocker = GetComponent<TinCanBlocker>();
         puzzle = GetComponent<CombinationLockPuzzle>();
         can = GetComponent<HangingTinCanController>();
+        flow = FindFirstObjectByType<GameFlowManager>();
         coffinInterior = chain != null ? chain.CoffinInterior : null;
         restPosition = transform.position;
         restRotation = transform.rotation;
@@ -99,6 +101,9 @@ public sealed class TinCanSway : MonoBehaviour
     private void OnContact(object owner, Vector3 point, Vector3 push)
     {
         if (owner == null || blocker == null || !ReferenceEquals(owner, blocker))
+            return;
+        // 타이틀·깨어나는 중의 손 위치 보정(PC 시작 손 겹침, VR 시점 재설정)으로 생긴 밀림은 흔들림에 넣지 않습니다(step10).
+        if (flow != null && flow.State != GameFlowManager.GameState.Playing)
             return;
 
         // push는 손을 꺼내는 방향 → 통은 반대 방향으로 밀림
