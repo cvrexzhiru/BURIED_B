@@ -258,6 +258,47 @@ public sealed class GameFlowManager : MonoBehaviour
         oxygenManager.AddPenalty(oxygenManager.maxOxygen);
     }
 
+    /// <summary>개발용(자동 점검 9b): 타이틀이면 게임을 시작하고, 플레이가 되면 손에 들지 않은 라이터도 켜 둡니다(불빛·불꽃 눈으로 확인용).</summary>
+    public void DevStartAndLight(bool on)
+    {
+        StartCoroutine(DevStartAndLightRoutine(on));
+    }
+
+    private IEnumerator DevStartAndLightRoutine(bool on)
+    {
+        LighterController lighter = FindAnyObjectByType<LighterController>();
+        if (!on)
+        {
+            LighterController.DevIgnoreHeld = false;
+            if (lighter != null)
+                lighter.SetLit(false);
+            Debug.Log("[자동 점검] 라이터 시험 켜기 — 끔", this);
+            yield break;
+        }
+
+        if (State == GameState.Title)
+        {
+            if (UseMenu)
+                titleMenu.Hide();
+            OnMenuStartRequested();
+        }
+
+        float limit = Time.time + 20f;
+        while (State != GameState.Playing && Time.time < limit)
+            yield return null;
+        if (State != GameState.Playing || lighter == null)
+        {
+            Debug.LogWarning("[자동 점검] 라이터 시험 켜기 — 플레이 상태가 되지 않았거나 라이터가 없습니다.", this);
+            yield break;
+        }
+
+        LighterController.DevIgnoreHeld = true;
+        lighter.SetLit(true);
+        yield return new WaitForSeconds(1f);
+        LighterFlameFx fx = lighter.GetComponent<LighterFlameFx>();
+        Debug.Log($"[자동 점검] 라이터 시험 켜기 — 켜짐 {lighter.IsLit}, 밝기 배수 {(fx != null ? fx.CurrentLightFactor : 1f):F2}, 불꽃 높이 {(fx != null ? fx.CurrentHeightMul : 1f):F2}, 그림자 {(fx != null && fx.ShadowsEnabled ? "켜짐" : "꺼짐")}", this);
+    }
+
     /// <summary>개발용(자동 점검 8): 타이틀이면 게임을 시작하고, 플레이가 되면 라이터를 켠 뒤 관을 부순 것처럼 탈출합니다.</summary>
     public void DevForceEscape()
     {
