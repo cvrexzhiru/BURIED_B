@@ -33,6 +33,7 @@ public static class BuriedFx
         {
             AddOnce<LighterIgnitionFx>(lighter.gameObject, scene);
             AddOnce<LighterFlameFx>(lighter.gameObject, scene); // step11 불빛 일렁임·움직임 반응·연기·그림자
+            AddOnce<LighterDustFx>(lighter.gameObject, scene); // step14 불빛 근처 먼지
         }
         foreach (BreakableCoffin coffin in Object.FindObjectsByType<BreakableCoffin>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
@@ -43,7 +44,10 @@ public static class BuriedFx
         foreach (HangingTinCanController can in Object.FindObjectsByType<HangingTinCanController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             AddOnce<TinCanClack>(can.gameObject, scene);
         foreach (GameFlowManager flow in Object.FindObjectsByType<GameFlowManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
             AddOnce<AmbientSoundscape>(flow.gameObject, scene);
+            AddOnce<ViewVignette>(flow.gameObject, scene); // step14 평소 화면 가장자리 아주 약하게 어둡게
+        }
     }
 
     private static void AddOnce<T>(GameObject target, Scene scene) where T : Component
