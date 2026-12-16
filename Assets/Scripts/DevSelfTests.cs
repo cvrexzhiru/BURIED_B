@@ -375,9 +375,10 @@ public static class DevSelfTests
         Check(soil != null && soil.collision.enabled && wood.SoilHitsFloor && soil.collision.GetPlane(0) != null, "흙 입자 준비됨(관 바닥 판에 부딪힘)",
             soil != null ? $"최대 {soil.main.maxParticles}개" : "없음");
 
-        float s1 = coffin.SagFor(1), s2 = coffin.SagFor(2), s3 = coffin.SagFor(3);
-        Check(s1 <= 0f && s2 <= 0f && s3 >= 0.01f && s3 <= 0.02f, "3번째 타격부터 뚜껑이 1~2cm 내려앉음",
-            $"1회 {s1 * 100f:F1}cm, 2회 {s2 * 100f:F1}cm, 3회 {s3 * 100f:F1}cm");
+        Check(coffin.HitsToBreak == 6, "6번 쳐야 부서짐", $"{coffin.HitsToBreak}번");
+        float s3 = coffin.SagFor(3), s4 = coffin.SagFor(4), s5 = coffin.SagFor(5);
+        Check(s3 <= 0f && s4 >= 0.005f && s4 <= 0.012f && s5 > s4 && s5 <= 0.025f, "4번째 타격부터 뚜껑이 1cm쯤씩 내려앉음",
+            $"3회 {s3 * 100f:F1}cm, 4회 {s4 * 100f:F1}cm, 5회 {s5 * 100f:F1}cm");
         Check(coffin.UsesPlankPieces && coffin.PlankColumns >= 3, "부서질 때 판자 조각(끝이 쪼개짐)",
             $"판자 {coffin.PlankColumns}개 × {coffin.PlankSegments}조각");
 

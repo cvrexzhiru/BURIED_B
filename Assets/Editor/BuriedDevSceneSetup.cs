@@ -577,7 +577,7 @@ public static class BuriedDevSceneSetup
             ReportReference(coffinSerialized, "lidSurface", "관 파괴: 뚜껑 면", report);
             ReportArray(coffinSerialized, "lidRenderers", "관 파괴: 뚜껑 Renderer", report);
             ReportReference(coffinSerialized, "crackMaterial", "관 파괴: 금 재질", report);
-            SerializedProperty hits = coffinSerialized.FindProperty("hitsToBreak");
+            SerializedProperty hits = coffinSerialized.FindProperty("breakAfterHits");
             if (hits != null)
                 report.AppendLine($"- [참고] 부수는 데 필요한 타격: {hits.intValue}회");
         }

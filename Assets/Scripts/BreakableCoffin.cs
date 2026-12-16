@@ -29,8 +29,8 @@ public sealed class BreakableCoffin : MonoBehaviour
     [SerializeField] private MeshFilter[] openTopMeshes = Array.Empty<MeshFilter>();
 
     [Header("타격")]
-    [Tooltip("이 횟수만큼 맞으면 부서집니다.")]
-    [SerializeField, Min(1)] private int hitsToBreak = 4;
+    [Tooltip("이 횟수만큼 맞으면 부서집니다(2026-12-16 사용자 요청으로 4 → 6).")]
+    [SerializeField, Min(1)] private int breakAfterHits = 6;
     [Header("금 표현 (step13: 나뭇결 방향으로 쪼개짐)")]
     [Tooltip("틈 재질의 바탕. 실행할 때 복사해 아주 어두운 색(틈 뒤의 어둠·흙)으로 씁니다.")]
     [SerializeField] private Material crackMaterial;
@@ -39,17 +39,17 @@ public sealed class BreakableCoffin : MonoBehaviour
     [Tooltip("금을 뚜껑 면에서 안쪽으로 띄우는 거리(m)입니다. 너무 작으면 뚜껑과 겹쳐 깜빡입니다.")]
     [SerializeField, Range(0.001f, 0.02f)] private float surfaceOffset = 0.003f;
     [Tooltip("처음 칠 때 결을 따라 쪼개지는 금의 전체 길이(m) 범위")]
-    [SerializeField] private Vector2 grainSplitLength = new Vector2(0.12f, 0.24f);
+    [SerializeField] private Vector2 grainCrackLength = new Vector2(0.18f, 0.32f);
     [Tooltip("같은 금 근처를 다시 칠 때 금 양 끝이 더 뻗는 길이(m) 범위")]
-    [SerializeField] private Vector2 grainSplitGrowth = new Vector2(0.05f, 0.11f);
+    [SerializeField] private Vector2 grainCrackGrowth = new Vector2(0.06f, 0.12f);
     [Tooltip("처음 생긴 틈의 가장 넓은 폭(m). 머리카락처럼 가늘게 시작합니다.")]
-    [SerializeField, Range(0.0005f, 0.01f)] private float splitStartGap = 0.0025f;
+    [SerializeField, Range(0.0005f, 0.01f)] private float crackStartGap = 0.004f;
     [Tooltip("타격마다 틈이 벌어지는 폭(m)")]
-    [SerializeField, Range(0f, 0.01f)] private float splitGapPerHit = 0.0032f;
+    [SerializeField, Range(0f, 0.01f)] private float crackGapPerHit = 0.003f;
     [Tooltip("틈이 벌어지는 최대 폭(m)")]
-    [SerializeField, Range(0.002f, 0.03f)] private float splitMaxGap = 0.012f;
+    [SerializeField, Range(0.002f, 0.03f)] private float crackMaxGap = 0.02f;
     [Tooltip("틈 양옆으로 드러나는 밝은 생나무 결의 폭(m)")]
-    [SerializeField, Range(0f, 0.01f)] private float freshWoodRim = 0.0035f;
+    [SerializeField, Range(0f, 0.015f)] private float freshWoodRimWidth = 0.006f;
     [Tooltip("타격마다 결을 가로지르는 짧은 금 수(최소·최대). 판자 이음매에서 멈춥니다.")]
     [SerializeField] private Vector2Int crossCracksPerHit = new Vector2Int(1, 2);
     [Tooltip("두 번째 타격부터 금이 옆 판자로 옮겨 가는 확률")]
@@ -69,11 +69,11 @@ public sealed class BreakableCoffin : MonoBehaviour
     [SerializeField, Range(0f, 0.5f)] private float lidShakeDuration = 0.18f;
 
     [Header("뚜껑 처짐 (step13)")]
-    [Tooltip("이 타격부터 뚜껑(안쪽 면)이 조금씩 내려앉습니다. 기본 3번째 타격(4번에 부서짐).")]
-    [SerializeField, Min(1)] private int sagFromHit = 3;
+    [Tooltip("이 타격부터 뚜껑(안쪽 면)이 조금씩 내려앉습니다. 기본 4번째 타격(6번에 부서짐).")]
+    [SerializeField, Min(1)] private int sagStartHit = 4;
     [Tooltip("처짐이 시작된 뒤 타격마다 내려앉는 거리(m)")]
-    [SerializeField, Range(0f, 0.04f)] private float sagPerHit = 0.012f;
-    [SerializeField, Range(0f, 0.05f)] private float maxSag = 0.02f;
+    [SerializeField, Range(0f, 0.04f)] private float sagStepPerHit = 0.009f;
+    [SerializeField, Range(0f, 0.05f)] private float sagLimit = 0.025f;
     [Tooltip("내려앉는 데 걸리는 시간(초)")]
     [SerializeField, Range(0.05f, 1f)] private float sagTime = 0.3f;
 
@@ -164,13 +164,13 @@ public sealed class BreakableCoffin : MonoBehaviour
     /// <summary>타격 횟수에 따른 뚜껑 처짐 거리(m)</summary>
     public float SagFor(int hitCount)
     {
-        if (hitCount < sagFromHit)
+        if (hitCount < sagStartHit)
             return 0f;
-        return Mathf.Min(maxSag, (hitCount - sagFromHit + 1) * sagPerHit);
+        return Mathf.Min(sagLimit, (hitCount - sagStartHit + 1) * sagStepPerHit);
     }
 
     public int HitCount { get; private set; }
-    public int HitsToBreak => hitsToBreak;
+    public int HitsToBreak => breakAfterHits;
     public bool IsBroken { get; private set; }
 
     private Transform crackRoot;
@@ -213,7 +213,7 @@ public sealed class BreakableCoffin : MonoBehaviour
             return false;
 
         HitCount++;
-        Debug.Log($"[관 파괴] 타격 {HitCount}/{hitsToBreak} (속도 {speed:F2} m/s)", this);
+        Debug.Log($"[관 파괴] 타격 {HitCount}/{breakAfterHits} (속도 {speed:F2} m/s)", this);
 
         SpawnCrack(worldPoint);
         SpawnSplinters(worldPoint);
@@ -224,7 +224,7 @@ public sealed class BreakableCoffin : MonoBehaviour
         shakeRoutine = StartCoroutine(ShakeRoutine());
 
         float sag = SagFor(HitCount);
-        if (sag > currentSag + 0.0001f && HitCount < hitsToBreak)
+        if (sag > currentSag + 0.0001f && HitCount < breakAfterHits)
         {
             if (sagRoutine != null)
                 StopCoroutine(sagRoutine);
@@ -233,9 +233,9 @@ public sealed class BreakableCoffin : MonoBehaviour
         }
 
         onHit?.Invoke(HitCount);
-        Hit?.Invoke(HitCount, hitsToBreak);
+        Hit?.Invoke(HitCount, breakAfterHits);
 
-        if (HitCount >= hitsToBreak)
+        if (HitCount >= breakAfterHits)
             Break();
 
         return true;
@@ -448,7 +448,7 @@ public sealed class BreakableCoffin : MonoBehaviour
     }
 
     /// <summary>첫 금(첫 타격에 생김)이 지금 벌어져 있어야 할 폭(m). 자동 점검용</summary>
-    public float ExpectedWidestGap => Mathf.Min(splitMaxGap, splitStartGap + splitGapPerHit * Mathf.Max(0, HitCount - 1));
+    public float ExpectedWidestGap => Mathf.Min(crackMaxGap, crackStartGap + crackGapPerHit * Mathf.Max(0, HitCount - 1));
 
     /// <summary>지금 가장 넓은 틈의 폭(m)</summary>
     public float WidestGap
@@ -588,7 +588,7 @@ public sealed class BreakableCoffin : MonoBehaviour
             origin = new Vector2(x0, y0)
         };
 
-        float total = UnityEngine.Random.Range(grainSplitLength.x, grainSplitLength.y) * lengthScale;
+        float total = UnityEngine.Random.Range(grainCrackLength.x, grainCrackLength.y) * lengthScale;
         float forwardShare = UnityEngine.Random.Range(0.35f, 0.65f);
         AddPoint(crack, crack.origin, false);
         GrowGrainEnd(crack, true, total * forwardShare);
@@ -599,8 +599,8 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     private void ExtendGrainCrack(Crack crack)
     {
-        GrowGrainEnd(crack, true, UnityEngine.Random.Range(grainSplitGrowth.x, grainSplitGrowth.y));
-        GrowGrainEnd(crack, false, UnityEngine.Random.Range(grainSplitGrowth.x, grainSplitGrowth.y));
+        GrowGrainEnd(crack, true, UnityEngine.Random.Range(grainCrackGrowth.x, grainCrackGrowth.y));
+        GrowGrainEnd(crack, false, UnityEngine.Random.Range(grainCrackGrowth.x, grainCrackGrowth.y));
     }
 
     /// <summary>결 방향 금의 한쪽 끝(+y 또는 -y)을 length(m)만큼 지그재그로 늘립니다. 판자 안에서만 좌우로 흔들립니다.</summary>
@@ -656,7 +656,7 @@ public sealed class BreakableCoffin : MonoBehaviour
             room = direction > 0f ? main.plankMax - from.x : from.x - main.plankMin;
         }
 
-        float length = Mathf.Min(UnityEngine.Random.Range(0.015f, 0.045f), room - 0.001f);
+        float length = Mathf.Min(UnityEngine.Random.Range(0.02f, 0.06f), room - 0.001f);
         if (length < 0.008f)
             return;
 
@@ -664,7 +664,7 @@ public sealed class BreakableCoffin : MonoBehaviour
         {
             alongGrain = false,
             bornHit = HitCount,
-            gapScale = 0.55f,
+            gapScale = 0.7f,
             plankMin = main.plankMin,
             plankMax = main.plankMax,
             origin = from
@@ -784,8 +784,8 @@ public sealed class BreakableCoffin : MonoBehaviour
     /// <summary>지금 이 금의 가장 넓은 틈 폭(m). 생긴 뒤 칠 때마다 벌어집니다.</summary>
     private float GapWidth(Crack crack)
     {
-        float gap = splitStartGap + splitGapPerHit * Mathf.Max(0, HitCount - crack.bornHit);
-        return Mathf.Min(splitMaxGap, gap) * crack.gapScale;
+        float gap = crackStartGap + crackGapPerHit * Mathf.Max(0, HitCount - crack.bornHit);
+        return Mathf.Min(crackMaxGap, gap) * crack.gapScale;
     }
 
     /// <summary>점 i의 폭 비율(0~1). 가장 넓은 곳(origin)에서 양 끝으로 가늘어지고 끝은 0입니다.</summary>
@@ -828,7 +828,7 @@ public sealed class BreakableCoffin : MonoBehaviour
             }
 
             float gap = GapWidth(crack);
-            float rim = freshWoodRim * (crack.alongGrain ? 1f : 0.6f) * Mathf.Lerp(0.6f, 1.2f, Mathf.InverseLerp(splitStartGap, splitMaxGap, gap));
+            float rim = freshWoodRimWidth * (crack.alongGrain ? 1f : 0.6f) * Mathf.Lerp(0.6f, 1.2f, Mathf.InverseLerp(crackStartGap, crackMaxGap, gap));
             BuildRibbon(crack, crack.rimMesh, gap, rim, surfaceOffset * 0.75f, true);
             BuildRibbon(crack, crack.gapMesh, gap, 0f, surfaceOffset, false);
             PlaceLiftedSplinters(crack, gap);
@@ -966,9 +966,15 @@ public sealed class BreakableCoffin : MonoBehaviour
                 }
             }
 
+            // 관 나무 텍스처는 어두워서 그대로 밝히면 틈과 대비가 약합니다. 색 텍스처는 빼고 갓 쪼개진 밝은 속나무 색을 쓰고,
+            // 요철(노멀) 맵은 남겨 불빛에 결이 보이게 합니다.
             crackRimMaterial = wood != null ? new Material(wood) : new Material(crackGapMaterial);
             crackRimMaterial.name = "CrackFreshWood (실행 중)";
-            SetColor(crackRimMaterial, wood != null ? new Color(1.22f, 1.08f, 0.86f, 1f) : new Color(0.62f, 0.5f, 0.36f, 1f));
+            if (crackRimMaterial.HasProperty("_BaseMap"))
+                crackRimMaterial.SetTexture("_BaseMap", null);
+            if (crackRimMaterial.HasProperty("_MainTex"))
+                crackRimMaterial.SetTexture("_MainTex", null);
+            SetColor(crackRimMaterial, new Color(0.66f, 0.5f, 0.32f, 1f));
             SetDoubleSided(crackRimMaterial);
         }
     }
