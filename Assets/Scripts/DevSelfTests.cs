@@ -460,6 +460,181 @@ public static class DevSelfTests
         Debug.Log($"{Tag} 금 가까이 보기 — 시험 조명 켬(마지막 타격 자리 {target:F2}), 금 {coffin.CrackCount}개(결 방향 {coffin.GrainCrackCount}, 가로 {coffin.CrossCrackCount}), 가장 넓은 틈 {coffin.WidestGap * 1000f:F1}mm. 다시 실행하면 끕니다.");
     }
 
+    // ───────────── 0. 전체 한 판 ─────────────
+
+    private static readonly List<string> FullRunLines = new List<string>();
+    private static int fullPassed;
+    private static int fullTotal;
+    private static bool fullRunning;
+
+    /// <summary>
+    /// 0: 타이틀 → 시작·깨어남 → 라이터 → 단서·자물쇠 → 망치 → 관 6번 → 밤의 묘지 → 탈출 → 타이틀 복귀까지 한 판을 자동으로 돌리며
+    /// 기존 점검(1·2·3·5·7·9·9a·9d·9f)을 알맞은 때에 실행하고, 마지막에 단계별 결과를 한 번에 남깁니다(약 1분).
+    /// 손 조작 없이 개발용 기능(시험 켜기, 자물쇠 풀기, 망치 없이 치기)을 씁니다.
+    /// </summary>
+    public static void RunFullPlaythrough()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning($"{Tag} 전체 한 판 — Play 중이 아닙니다.");
+            return;
+        }
+        if (fullRunning)
+        {
+            Debug.LogWarning($"{Tag} 전체 한 판 — 이미 진행 중입니다.");
+            return;
+        }
+
+        DevRunHost host = DevRunHost.Create("전체 한 판 점검 (실행 중)");
+        host.StartCoroutine(FullPlaythrough(host));
+    }
+
+    private static void Stage(string name, System.Action test)
+    {
+        try
+        {
+            test();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogException(e);
+            Check(false, $"{name} 점검 중 예외", e.GetType().Name);
+        }
+
+        FullRunLines.Add($"{(passed == total && total > 0 ? "통과" : "확인 필요")} — {name}: {passed}/{total}");
+        fullPassed += passed;
+        fullTotal += total;
+    }
+
+    private static void FullCheck(bool ok, string what, string detail)
+    {
+        FullRunLines.Add($"{(ok ? "통과" : "실패")} — {what}{(string.IsNullOrEmpty(detail) ? "" : $" ({detail})")}");
+        fullTotal++;
+        if (ok)
+            fullPassed++;
+        Debug.Log($"{Tag} 전체 한 판 — {(ok ? "통과" : "실패")}: {what} {detail}");
+    }
+
+    private static System.Collections.IEnumerator FullPlaythrough(DevRunHost host)
+    {
+        fullRunning = true;
+        FullRunLines.Clear();
+        fullPassed = 0;
+        fullTotal = 0;
+        float started = Time.realtimeSinceStartup;
+        Debug.Log($"{Tag} 전체 한 판 점검 시작 (프레임 {Time.frameCount}) — 약 1분, 끝날 때까지 다른 메뉴를 누르지 마세요.");
+
+        // 1) 타이틀
+        GameFlowManager flow = Object.FindFirstObjectByType<GameFlowManager>();
+        FullCheck(flow != null && flow.State == GameFlowManager.GameState.Title, "시작하면 타이틀 화면", flow != null ? flow.State.ToString() : "GameFlowManager 없음");
+        if (flow == null)
+        {
+            yield return FinishFull(host, started);
+            yield break;
+        }
+
+        Stage("1 양철통 막기", RunTinCanBlockTests);
+        Stage("2 양철통 흔들림", RunTinCanSwayTests);
+        Stage("3 소리·효과", RunSoundFxTests);
+        Stage("5 제한 시간", RunTimeLimitTests);
+        Stage("7 소리 파일", RunSoundFileTests);
+
+        // 2) 시작 → 깨어남 → 플레이(라이터 시험 켜기)
+        flow.DevStartAndLight(true);
+        float limit = Time.time + 25f;
+        while (flow != null && flow.State != GameFlowManager.GameState.Playing && Time.time < limit)
+            yield return null;
+        FullCheck(flow != null && flow.State == GameFlowManager.GameState.Playing, "게임 시작 → 눈 뜨기 → 플레이", flow != null ? flow.State.ToString() : "없음");
+        yield return new WaitForSeconds(3f); // 먼지가 생기고 시점이 자리 잡을 시간
+
+        Stage("9d 누운 시점·불 소리", RunLyingViewTests);
+        Stage("9 불빛·불꽃", RunFlameTests);
+        Stage("9f 공기·성능", RunAtmosphereAndPerformanceTests);
+
+        // 3) 단서·자물쇠 → 망치
+        CombinationLockPuzzle lockPuzzle = Object.FindFirstObjectByType<CombinationLockPuzzle>();
+        HammerObjective hammer = Object.FindFirstObjectByType<HammerObjective>(FindObjectsInactive.Include);
+        if (lockPuzzle != null)
+        {
+            string clue = lockPuzzle.DevClueCode;
+            FullCheck(clue.Length == 3 && clue == lockPuzzle.DevAnswer, "관 안 단서 번호 = 자물쇠 정답", $"단서 {clue}, 정답 {lockPuzzle.DevAnswer}");
+            lockPuzzle.DevSolve();
+            limit = Time.time + 12f;
+            while (hammer != null && !hammer.IsAvailable && Time.time < limit)
+                yield return null;
+            FullCheck(lockPuzzle.IsUnlocked, "자물쇠가 풀림", "");
+            FullCheck(hammer != null && hammer.IsAvailable, "양철통이 열리고 망치가 나옴", hammer != null ? "" : "HammerObjective 없음");
+        }
+        else
+        {
+            FullCheck(false, "자물쇠(CombinationLockPuzzle)가 있음", "없음");
+        }
+
+        // 4) 관 치기(망치 없이) → 처짐·금 → 부서짐
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        if (coffin != null)
+        {
+            for (int i = 0; i < coffin.HitsToBreak - 1 && !coffin.IsBroken; i++)
+            {
+                coffin.DevHitOnce();
+                yield return new WaitForSeconds(0.6f);
+            }
+            Stage("9a 관 재질·파괴 단계(부서지기 직전)", RunCoffinWoodTests);
+
+            coffin.DevHitOnce();
+            yield return new WaitForSeconds(1f);
+            CoffinOutsideFx outside = coffin.GetComponent<CoffinOutsideFx>();
+            FullCheck(coffin.IsBroken, $"{coffin.HitsToBreak}번째 타격에 관이 부서짐", $"타격 {coffin.HitCount}");
+            FullCheck(outside != null && outside.OutsideShown, "부서진 뒤 밤의 묘지가 보임", "");
+            FullCheck(coffin.LastPlankPieceCount > 0 && coffin.LastPlankPiecesAlongGrain, "판자 조각이 나뭇결 방향으로 튐", $"{coffin.LastPlankPieceCount}개");
+
+            limit = Time.time + coffin.EscapeDelay + 3f;
+            while (flow != null && flow.State != GameFlowManager.GameState.Escaped && Time.time < limit)
+                yield return null;
+            FullCheck(flow != null && flow.State == GameFlowManager.GameState.Escaped, "몇 초 뒤 탈출 성공으로 넘어감", flow != null ? flow.State.ToString() : "없음");
+        }
+        else
+        {
+            FullCheck(false, "관(BreakableCoffin)이 있음", "없음");
+        }
+
+        // 5) 탈출 문구 → 저절로 타이틀로(씬을 다시 불러옴)
+        GameFlowManager oldFlow = flow;
+        limit = Time.time + 40f;
+        GameFlowManager newFlow = null;
+        while (Time.time < limit)
+        {
+            newFlow = Object.FindFirstObjectByType<GameFlowManager>();
+            if (newFlow != null && newFlow != oldFlow && newFlow.State == GameFlowManager.GameState.Title)
+                break;
+            yield return null;
+        }
+        FullCheck(newFlow != null && newFlow != oldFlow && newFlow.State == GameFlowManager.GameState.Title, "탈출 뒤 저절로 타이틀로 돌아옴",
+            newFlow != null ? newFlow.State.ToString() : "없음");
+        yield return new WaitForSeconds(1f);
+        FullCheck(AudioListener.volume > 0f, "타이틀로 돌아오면 소리가 다시 켜짐", $"{AudioListener.volume * 100f:F0}%");
+        LighterController.DevIgnoreHeld = false;
+
+        yield return FinishFull(host, started);
+    }
+
+    private static System.Collections.IEnumerator FinishFull(DevRunHost host, float started)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"{Tag} 전체 한 판 점검 결과 ({Time.realtimeSinceStartup - started:F0}초)");
+        foreach (string line in FullRunLines)
+            text.AppendLine($"{Tag}   {line}");
+        text.AppendLine($"{Tag} 전체 결과: {fullTotal}개 중 {fullPassed}개 통과");
+        if (fullPassed == fullTotal && fullTotal > 0)
+            Debug.Log(text.ToString());
+        else
+            Debug.LogWarning(text.ToString());
+        fullRunning = false;
+        yield return null;
+        if (host != null)
+            Object.Destroy(host.gameObject);
+    }
+
     /// <summary>9f: step14 공기(불빛 근처 먼지, 화면 가장자리 어둡게)와 성능(조명·그림자·입자·남은 조각) 점검.</summary>
     public static void RunAtmosphereAndPerformanceTests()
     {
