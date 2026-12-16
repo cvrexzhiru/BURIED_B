@@ -80,6 +80,13 @@ public class CoffinWoodFx : MonoBehaviour
         coffin = GetComponent<BreakableCoffin>();
         woodMaterial = Resources.Load<Material>(WoodMaterialPath);
         dentMaterial = Resources.Load<Material>(DentMaterialPath);
+        if (dentMaterial != null)
+        {
+            // 요철 맵은 흠집마다 MaterialPropertyBlock으로 넣으므로 재질 파일에는 비어 있습니다.
+            // Unity가 재질을 다시 저장하며 _NORMALMAP 키워드를 지울 수 있어, 실행 중 복사본에서 켜 둡니다.
+            dentMaterial = new Material(dentMaterial) { name = "M_CoffinDent (실행 중)" };
+            dentMaterial.EnableKeyword("_NORMALMAP");
+        }
         if (swapWoodMaterial && woodMaterial != null)
             SwapWoodMaterial();
         else if (woodMaterial == null)
@@ -240,7 +247,10 @@ public class CoffinWoodFx : MonoBehaviour
         Vector3 up = coffin.UpDirection;
         for (int i = 0; i < count; i++)
         {
-            Vector3 point = lid.TransformPoint(tricklePointsLocal[Random.Range(0, tricklePointsLocal.Count)]);
+            // 흙은 주로 벌어진 틈(금)에서 흘러내립니다. 금이 없으면 맞은 자리에서.
+            Vector3 point = Random.value < 0.75f && coffin.TrySampleCrackGap(out Vector3 crackPoint)
+                ? crackPoint
+                : lid.TransformPoint(tricklePointsLocal[Random.Range(0, tricklePointsLocal.Count)]);
             EmitGrain(point - up * 0.004f + Random.insideUnitSphere * 0.006f, -up * Random.Range(0.02f, 0.12f), Random.Range(0.0008f, 0.0022f));
         }
 
@@ -261,7 +271,8 @@ public class CoffinWoodFx : MonoBehaviour
     private void AddDent(Vector3 onLid)
     {
         Vector3 up = coffin.UpDirection;
-        Vector3 along = coffin.CoffinInterior != null ? coffin.CoffinInterior.transform.forward : Vector3.forward;
+        // 흠집도 금과 같은 나뭇결 방향(뚜껑 텍스처에서 읽음)으로 둡니다.
+        Vector3 along = coffin.GrainDirection;
         along = Vector3.ProjectOnPlane(along, up).normalized;
         if (along.sqrMagnitude < 0.01f)
             along = Vector3.ProjectOnPlane(Vector3.forward, up).normalized;

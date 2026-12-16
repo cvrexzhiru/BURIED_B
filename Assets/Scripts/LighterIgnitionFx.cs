@@ -18,13 +18,13 @@ public sealed class LighterIgnitionFx : MonoBehaviour
     [SerializeField] private AudioClip burnLoopClip;
     [SerializeField, Range(0f, 1f)] private float strikeVolume = 0.7f;
     [SerializeField, Range(0f, 1f)] private float igniteVolume = 0.45f;
-    [SerializeField, Range(0f, 1f)] private float burnVolume = 0.22f;
+    [SerializeField, Range(0f, 1f)] private float burnVolume = 0.11f;
     [Header("소리 파일 조각 (Resources/BuriedSfx/Cut)")]
     [SerializeField] private bool useCutSounds = true;
     [Tooltip("파일 조각을 쓸 때 칙(딸깍) 크기")]
     [SerializeField, Range(0f, 1f)] private float cutStrikeVolume = 0.75f;
-    [Tooltip("파일 조각을 쓸 때 불 타는 소리 크기")]
-    [SerializeField, Range(0f, 1f)] private float cutBurnVolume = 0.3f;
+    [Tooltip("파일 조각을 쓸 때 불 타는 소리 크기(step13에서 0.3 → 0.15로 절반)")]
+    [SerializeField, Range(0f, 1f)] private float cutBurnVolume = 0.15f;
     [Tooltip("남은 산소가 이 시간(초)보다 적으면 약하게 일렁이는 불 소리로 넘어갑니다.")]
     [SerializeField, Min(1f)] private float weakFlameBelowSeconds = 20f;
     [Tooltip("불이 붙을 때 불 타는 소리가 커지는 시간(초)")]
@@ -73,6 +73,8 @@ public sealed class LighterIgnitionFx : MonoBehaviour
     public int CutStrikeCount => cutStrikes.Length;
     /// <summary>불 타는 소리에 파일 조각(강·약 두 가지)을 쓰는지</summary>
     public bool UsesCutBurn => cutBurn;
+    /// <summary>파일 조각 불 소리의 최대 크기(자동 점검용)</summary>
+    public float CutBurnVolume => cutBurnVolume;
 
     /// <summary>남은 산소 비율에 따른 약한 불 소리의 비중(0 = 고르게 타는 불, 1 = 약하게 일렁이는 불). 자동 점검도 씁니다.</summary>
     public float WeakFlameWeight(float oxygenFraction)

@@ -8,8 +8,10 @@ using UnityEngine.XR;
 /// 실제 XR 장치(헤드셋·컨트롤러)의 포즈를 관 내부 시점과 프로젝트 손 리그에 적용합니다.
 ///
 /// 보정 방식
-/// - 머리: 헤드셋이 바라보는 좌우 방향만 관의 발 쪽에 맞춥니다. 위아래·옆 기울기는 실제 중력을 그대로 따르므로
-///   보정하는 순간 고개를 숙이거나 기울이고 있어도 수평이 틀어지지 않습니다.
+/// - 머리: 헤드셋이 바라보는 좌우 방향을 관의 발 쪽에 맞춥니다. 보정하는 순간 고개를 숙이거나 기울이고 있어도 수평이 틀어지지 않습니다.
+/// - 누운 자세(step13): 앉거나 서서 플레이하면 몸 기준을 90도 눕혀, 정면을 보면 관 뚜껑(위)이 보입니다.
+///   실제 정면 → 관 위쪽, 실제 정수리 쪽 → 관 머리 쪽, 실제 아래(무릎) → 관 발 쪽. 손도 같이 맞춰져 앞으로 뻗으면 뚜껑 쪽으로 뻗습니다.
+///   보정하는 순간 헤드셋이 이미 위를 보고 있으면(실제로 누워서 플레이) 눕히지 않습니다.
 /// - 손 위치: 실제 머리에 대한 실제 손의 위치를 그대로 옮깁니다(몸 기준 1:1). 앱 시작 때 컨트롤러가 책상 위에 있었더라도
 ///   손에 쥐는 순간부터 제자리에 보입니다.
 /// - 손 회전: 보정하는 순간의 컨트롤러 방향을 손 리그의 기본 방향으로 봅니다.
@@ -26,6 +28,16 @@ using UnityEngine.XR;
 [DefaultExecutionOrder(32000)]
 public sealed class ControllerHandPoseBridge : MonoBehaviour
 {
+    public enum LyingViewMode
+    {
+        /// <summary>보정 순간 헤드셋이 거의 위를 보고 있지 않으면 눕힘(기본)</summary>
+        Auto,
+        /// <summary>늘 눕힘</summary>
+        Always,
+        /// <summary>눕히지 않음(정면 = 관의 발 쪽, step13 이전 방식)</summary>
+        Off
+    }
+
     [Header("손 루트 대상")]
     [FormerlySerializedAs("leftWrist")]
     [SerializeField] private Transform leftHandRoot;
@@ -85,6 +97,12 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [Tooltip("헤드셋에서 정면을 다시 맞추면(Meta 버튼 길게 누르기) 따라서 다시 맞춥니다.")]
     [SerializeField] private bool recalibrateOnRecenter = true;
 
+    [Header("누운 자세 (step13)")]
+    [Tooltip("자동: 앉거나 서서 플레이하면 몸 기준을 90도 눕혀 정면을 보면 관 뚜껑이 보이게 합니다. 보정 순간 헤드셋이 이미 위를 보고 있으면(실제로 누움) 그대로 둡니다. 항상: 늘 눕힘. 끔: 정면이 관의 발 쪽(예전 방식).")]
+    [SerializeField] private LyingViewMode lyingView = LyingViewMode.Auto;
+    [Tooltip("자동일 때, 보정 순간 헤드셋 정면이 수평보다 이 각도(도) 넘게 위를 보면 실제로 누워 있다고 봅니다.")]
+    [SerializeField, Range(30f, 85f)] private float physicallyLyingAngle = 50f;
+
     [Header("VR 근거리 표시")]
     [Tooltip("VR 세션 동안 카메라 근거리 클립면을 이 값으로 낮춥니다. 손 프리팹 카메라 기본값 0.3m에서는 관 뚜껑·벽·손이 잘려 보입니다.")]
     [SerializeField] private bool overrideVrNearClipPlane = true;
@@ -103,7 +121,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     private GameFlowManager gameFlow;
     private Pose cameraStartPose;
     private Pose headStartPose;
-    private Quaternion yawAlignment = Quaternion.identity;
+    private Quaternion trackingAlignment = Quaternion.identity; // 추적 공간 → 카메라 부모 공간(좌우 맞춤 + 누운 자세)
     private bool headCalibrated;
     private bool recalibrateRequested;
     private string recalibrateReason;
@@ -291,7 +309,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
 
         renderedHeadLocal = localPosition;
         trackedHeadPosition = headPose.position;
-        trackingCamera.transform.SetLocalPositionAndRotation(localPosition, yawAlignment * headPose.rotation);
+        trackingCamera.transform.SetLocalPositionAndRotation(localPosition, trackingAlignment * headPose.rotation);
         return true;
     }
 
@@ -300,11 +318,19 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         headStartPose = headPose;
         Quaternion cameraYaw = YawOnly(cameraStartPose.rotation);
         Quaternion headYaw = YawOnly(headPose.rotation);
-        yawAlignment = cameraYaw * Quaternion.Inverse(headYaw);
+        float lookUp = HeadLookUpAngle(headPose.rotation);
+        LyingViewApplied = lyingView == LyingViewMode.Always ||
+                           (lyingView == LyingViewMode.Auto && lookUp < physicallyLyingAngle);
+        // 누운 자세: 몸의 좌우 축을 중심으로 -90도 → 실제 정면(수평)은 관 위쪽(뚜껑), 실제 위(정수리)는 관 머리 쪽.
+        Quaternion lie = LyingViewApplied ? Quaternion.AngleAxis(-90f, Vector3.right) : Quaternion.identity;
+        trackingAlignment = cameraYaw * lie * Quaternion.Inverse(headYaw);
         headCalibrated = true;
         UpdateHeadRest();
-        Debug.Log($"[XR 추적] 시점 맞춤({reason}): 좌우 {yawAlignment.eulerAngles.y:F0}도 회전, " +
-                  $"헤드셋 기울기 위아래 {SignedAngle(headPose.rotation.eulerAngles.x):F0}도·옆 {SignedAngle(headPose.rotation.eulerAngles.z):F0}도는 그대로 둠", this);
+        Debug.Log($"[XR 추적] 시점 맞춤({reason}): 좌우 {(Quaternion.Inverse(headYaw) * cameraYaw).eulerAngles.y:F0}도 회전, " +
+                  (LyingViewApplied
+                      ? $"누운 자세 적용(헤드셋 정면이 수평보다 {lookUp:F0}도 위 → 정면을 보면 관 뚜껑이 보임)"
+                      : $"누운 자세 안 함({(lyingView == LyingViewMode.Off ? "설정 끔" : $"헤드셋이 이미 {lookUp:F0}도 위를 봄, 실제로 누운 것으로 봄")})") +
+                  $", 헤드셋 기울기 위아래 {SignedAngle(headPose.rotation.eulerAngles.x):F0}도·옆 {SignedAngle(headPose.rotation.eulerAngles.z):F0}도", this);
     }
 
     /// <summary>
@@ -341,7 +367,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     /// </summary>
     private Vector3 MapTrackingPointToCameraSpace(Vector3 trackingPoint)
     {
-        return headRestLocal + yawAlignment * (trackingPoint - headStartPose.position);
+        return headRestLocal + trackingAlignment * (trackingPoint - headStartPose.position);
     }
 
     /// <summary>
@@ -374,7 +400,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
             return;
 
         Quaternion parentRotation = cameraParent != null ? cameraParent.rotation : Quaternion.identity;
-        Quaternion controllerWorldRotation = parentRotation * yawAlignment * devicePose.rotation;
+        Quaternion controllerWorldRotation = parentRotation * trackingAlignment * devicePose.rotation;
 
         if (!calibration.calibrated)
         {
@@ -392,7 +418,7 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         Vector3 wristOffsetTracking = (devicePose.position - headTracking) * positionScale +
                                       devicePose.rotation * controllerToWristOffset;
         Vector3 wristLocal = handsFollowHead
-            ? renderedHeadLocal + yawAlignment * wristOffsetTracking
+            ? renderedHeadLocal + trackingAlignment * wristOffsetTracking
             : MapTrackingPointToCameraSpace(headStartPose.position + wristOffsetTracking);
 #if UNITY_EDITOR
         wristLocal += SimulatorHandOffset(node);
@@ -472,6 +498,19 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     }
 
     private static float SignedAngle(float degrees) => degrees > 180f ? degrees - 360f : degrees;
+
+    /// <summary>헤드셋 정면이 수평보다 위를 보는 각도(도). 위가 +, 아래가 -</summary>
+    private static float HeadLookUpAngle(Quaternion rotation)
+    {
+        float y = Mathf.Clamp((rotation * Vector3.forward).y, -1f, 1f);
+        return Mathf.Asin(y) * Mathf.Rad2Deg;
+    }
+
+    /// <summary>마지막 보정에서 누운 자세(정면 = 관 뚜껑)를 적용했는지</summary>
+    public bool LyingViewApplied { get; private set; }
+
+    /// <summary>헤드셋 추적 중인지(첫 보정이 끝났는지)</summary>
+    public bool HeadCalibrated => headCalibrated;
 
     private void SubscribeRecenter()
     {

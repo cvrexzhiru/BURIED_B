@@ -368,7 +368,7 @@ public static class DevSelfTests
         Check(wood.SwappedRenderers >= 2, "관 본체와 뚜껑 안쪽 면이 새 나무 재질을 씀", $"렌더러 {wood.SwappedRenderers}개");
 
         Material dent = wood.DentMaterial;
-        Check(dent != null && dent.IsKeywordEnabled("_ALPHATEST_ON") && CoffinWoodFx.DentVariants == 3, "맞은 자리 흠집 재질·그림 3가지 준비됨",
+        Check(dent != null && dent.IsKeywordEnabled("_ALPHATEST_ON") && dent.IsKeywordEnabled("_NORMALMAP") && CoffinWoodFx.DentVariants == 3, "맞은 자리 흠집 재질·그림 3가지 준비됨",
             dent != null ? $"{dent.shader.name}, 그림 {CoffinWoodFx.DentVariants}" : "재질 없음");
 
         ParticleSystem soil = wood.Soil;
@@ -391,6 +391,18 @@ public static class DevSelfTests
             Check(Mathf.Abs(coffin.CurrentSag - coffin.SagFor(coffin.HitCount)) < 0.002f, "지금 처짐이 타격 횟수와 맞음",
                 $"{coffin.CurrentSag * 100f:F1}cm");
             Check(soil != null && (coffin.HitCount < 2 || soil.particleCount > 0), "흙 입자가 실제로 떨어지는 중", soil != null ? $"{soil.particleCount}개" : "없음");
+
+            // 금 표현(step13 수정): 나뭇결 방향 갈라짐, 가로 금은 이음매에서 멈춤, 칠수록 벌어짐, 빛은 새지 않음
+            Check(!coffin.HasCrackLight, "금 사이로 빛이 새지 않음(땅속이라 어두운 틈)", coffin.HasCrackLight ? "점광원 있음" : "없음");
+            Check(coffin.GrainCrackCount >= 1 && coffin.MaxGrainCrackAngle < 15f, "금이 나뭇결을 따라 쪼개짐",
+                $"결 방향 {coffin.GrainCrackCount}개, 가장 많이 기운 금 {coffin.MaxGrainCrackAngle:F0}도, 가장 긴 금 {coffin.LongestGrainCrack * 100f:F0}cm");
+            Check(coffin.GrainFromTexture, "나뭇결 방향·판자 이음매를 뚜껑 텍스처에서 읽음",
+                $"결 방향과 관 길이 방향 사이 {Vector3.Angle(coffin.GrainDirection, coffin.CoffinInterior.transform.forward):F0}도");
+            Check(coffin.CrossCracksStayInPlank, "가로 금이 판자 이음매를 넘지 않음", $"가로 금 {coffin.CrossCrackCount}개");
+            Check(coffin.WidestGap >= coffin.ExpectedWidestGap - 0.0001f, "칠수록 틈이 벌어짐",
+                $"가장 넓은 틈 {coffin.WidestGap * 1000f:F1}mm(기대 {coffin.ExpectedWidestGap * 1000f:F1}mm 이상)");
+            if (coffin.HitCount >= 2)
+                Check(coffin.LiftedSplinterCount > 0, "두 번째 타격부터 틈 가장자리 나무 가시가 들뜸", $"{coffin.LiftedSplinterCount}개");
         }
         else
         {
@@ -401,6 +413,95 @@ public static class DevSelfTests
     }
 
     private static string Name(Object o) => o != null ? o.name : "없음";
+
+    /// <summary>9e: 마지막으로 친 자리 아래에 시험 조명을 켜고(PC는 시점도 그쪽으로) 금을 가까이 봅니다. 다시 실행하면 끕니다.</summary>
+    public static void ToggleCrackInspectLight()
+    {
+        GameObject existing = GameObject.Find("DevCrackInspectLight");
+        if (existing != null)
+        {
+            Object.Destroy(existing);
+            Debug.Log($"{Tag} 금 가까이 보기 — 시험 조명 끔");
+            return;
+        }
+
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        if (coffin == null || coffin.HitCount == 0 || coffin.IsBroken)
+        {
+            Debug.Log($"{Tag} 금 가까이 보기 — 먼저 9c로 관을 친 뒤 실행하세요(부서지기 전).");
+            return;
+        }
+
+        Vector3 target = coffin.LastHitLidPoint;
+        var go = new GameObject("DevCrackInspectLight");
+        go.transform.position = target - coffin.UpDirection * 0.16f;
+        Light light = go.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.range = 0.55f;
+        light.intensity = 1.3f;
+        light.color = new Color(1f, 0.78f, 0.5f);
+        light.shadows = LightShadows.None;
+
+        PcSimulatorHandControls hands = Object.FindFirstObjectByType<PcSimulatorHandControls>();
+        if (hands != null && hands.isActiveAndEnabled)
+            hands.DevLookAt(target);
+        Debug.Log($"{Tag} 금 가까이 보기 — 시험 조명 켬(마지막 타격 자리 {target:F2}), 금 {coffin.CrackCount}개(결 방향 {coffin.GrainCrackCount}, 가로 {coffin.CrossCrackCount}), 가장 넓은 틈 {coffin.WidestGap * 1000f:F1}mm. 다시 실행하면 끕니다.");
+    }
+
+    /// <summary>9d: step13 수정 — 누운 시점(시작하면 관 뚜껑을 올려다봄)과 불 타는 소리 크기.</summary>
+    public static void RunLyingViewTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 누운 시점·불 소리 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>();
+        LighterIgnitionFx ignition = lighter != null ? lighter.GetComponent<LighterIgnitionFx>() : null;
+        Check(ignition != null && Mathf.Abs(ignition.CutBurnVolume - 0.15f) < 0.001f, "불 타는 소리 크기가 절반(0.3 → 0.15)",
+            ignition != null ? $"{ignition.CutBurnVolume:F2}" : "LighterIgnitionFx 없음");
+
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        Vector3 up = coffin != null && coffin.CoffinInterior != null ? coffin.CoffinInterior.transform.up : Vector3.up;
+        PcSimulatorHandControls hands = Object.FindFirstObjectByType<PcSimulatorHandControls>(FindObjectsInactive.Include);
+        Camera cam = hands != null && hands.TrackingCamera != null ? hands.TrackingCamera : Camera.main;
+        if (cam == null)
+        {
+            Finish("카메라를 찾지 못했습니다.");
+            return;
+        }
+
+        float angleFromUp = Vector3.Angle(cam.transform.forward, up);
+        bool xr = PcSimulatorHandControls.IsPhysicalXRDeviceActive();
+        Report.AppendLine($"{Tag} 참고 — {(xr ? "VR(헤드셋·시뮬레이터)" : "PC(XR Device Simulator)")}, 시선과 관 위쪽 사이 {angleFromUp:F0}도(0이면 뚜껑 정면).");
+        Transform pivotT = cam.transform.parent;
+        Report.AppendLine($"{Tag} 참고 — 카메라 위치 {cam.transform.position:F2}, 정면 {cam.transform.forward:F2}, 카메라 로컬 회전 {cam.transform.localEulerAngles:F0}, " +
+                          $"부모({(pivotT != null ? pivotT.name : "-")}) 로컬 회전 {(pivotT != null ? pivotT.localEulerAngles.ToString("F0") : "-")}");
+        if (lighter != null && lighter.FlameLight != null)
+            Report.AppendLine($"{Tag} 참고 — 라이터 불빛 {(lighter.FlameLight.enabled ? "켜짐" : "꺼짐")} 위치 {lighter.FlameLight.transform.position:F2}(눈에서 {Vector3.Distance(lighter.FlameLight.transform.position, cam.transform.position):F2}m), 세기 {lighter.FlameLight.intensity:F2}, 범위 {lighter.FlameLight.range:F2}");
+
+        if (xr)
+        {
+            ControllerHandPoseBridge bridge = Object.FindFirstObjectByType<ControllerHandPoseBridge>();
+            Check(bridge != null && bridge.HeadCalibrated, "헤드셋 시점 맞춤이 끝남", bridge != null ? (bridge.HeadCalibrated ? "맞춤" : "아직") : "ControllerHandPoseBridge 없음");
+            if (bridge != null)
+                Check(bridge.LyingViewApplied, "누운 자세 적용(정면을 보면 관 뚜껑)", bridge.LyingViewApplied ? "적용" : "안 함(실제로 누워서 보정했거나 설정 끔)");
+            Check(angleFromUp < 45f, "지금 시선이 관 뚜껑 쪽을 봄(헤드셋 정면 기준)", $"{angleFromUp:F0}도");
+        }
+        else
+        {
+            Check(hands != null && hands.isActiveAndEnabled && hands.CurrentPitch < -60f, "PC 시작 고개 각도가 위(뚜껑)를 봄",
+                hands != null ? $"{hands.CurrentPitch:F0}도(음수가 위)" : "PcSimulatorHandControls 없음");
+            Check(angleFromUp < 30f, "지금 시선이 관 뚜껑을 올려다봄(마우스를 움직이지 않았을 때)", $"{angleFromUp:F0}도");
+        }
+
+        Finish(null);
+    }
 
     /// <summary>9: step11 라이터 불빛·불꽃(일렁임, 움직임 반응, 남은 산소 불안정, 그림자, 연기, 셰이더 값).</summary>
     public static void RunFlameTests()
