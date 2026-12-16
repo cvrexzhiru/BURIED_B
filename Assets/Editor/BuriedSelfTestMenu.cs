@@ -6,6 +6,18 @@ using UnityEditor;
 /// </summary>
 public static class BuriedSelfTestMenu
 {
+    [MenuItem("BURIED/자동 점검/0. 전체 한 판 점검 (Play를 누르고 타이틀에서, 약 1분)")]
+    private static void RunFullPlaythrough()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤 타이틀 화면에서 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunFullPlaythrough();
+    }
+
     [MenuItem("BURIED/자동 점검/1. 양철통 막기 (Play 중)")]
     private static void RunTinCanBlock()
     {

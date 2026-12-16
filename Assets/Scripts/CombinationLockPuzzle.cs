@@ -1001,6 +1001,24 @@ public sealed class CombinationLockPuzzle : MonoBehaviour
             OnCanOpened();
     }
 
+#if UNITY_EDITOR
+    /// <summary>개발용(자동 점검 0 전체 한 판): 지금 정답 번호(관 안 단서에서 받은 번호)</summary>
+    public string DevAnswer => $"{answer[0]}{answer[1]}{answer[2]}";
+    /// <summary>개발용(자동 점검 0 전체 한 판): 단서 번호(ShapeCodeClues.Code). 연결이 없으면 빈 문자열</summary>
+    public string DevClueCode => codeSource != null ? codeSource.Code : string.Empty;
+
+    /// <summary>개발용(자동 점검 0 전체 한 판): 번호판에 정답을 넣은 것처럼 자물쇠를 풉니다(양철통 열림 → 망치 낙하).</summary>
+    public void DevSolve()
+    {
+        if (IsUnlocked)
+            return;
+        EnsurePanel();
+        Array.Copy(answer, digits, 3);
+        RefreshDigits();
+        StartCoroutine(UnlockRoutine());
+    }
+#endif
+
     private void OnCanOpened()
     {
         Debug.Log("[자물쇠] 양철통 뚜껑이 열렸습니다. 망치가 떨어집니다.", this);
