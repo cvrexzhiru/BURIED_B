@@ -171,6 +171,18 @@ public static class BuriedSelfTestMenu
         DevSelfTests.ToggleCrackInspectLight();
     }
 
+    [MenuItem("BURIED/자동 점검/9f. 공기·성능 점검 (Play 중, 플레이 화면에서)")]
+    private static void RunPerformance()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누르고 게임을 시작한 뒤 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunAtmosphereAndPerformanceTests();
+    }
+
     [MenuItem("BURIED/자동 점검/9. 불빛·불꽃 (Play 중)")]
     private static void RunFlame()
     {

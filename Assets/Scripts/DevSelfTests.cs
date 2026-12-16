@@ -379,8 +379,11 @@ public static class DevSelfTests
         float s3 = coffin.SagFor(3), s4 = coffin.SagFor(4), s5 = coffin.SagFor(5);
         Check(s3 <= 0f && s4 >= 0.005f && s4 <= 0.012f && s5 > s4 && s5 <= 0.025f, "4번째 타격부터 뚜껑이 1cm쯤씩 내려앉음",
             $"3회 {s3 * 100f:F1}cm, 4회 {s4 * 100f:F1}cm, 5회 {s5 * 100f:F1}cm");
-        Check(coffin.UsesPlankPieces && coffin.PlankColumns >= 3, "부서질 때 판자 조각(끝이 쪼개짐)",
-            $"판자 {coffin.PlankColumns}개 × {coffin.PlankSegments}조각");
+        Check(coffin.UsesPlankPieces && coffin.LidPlankCount >= 3, "부서질 때 판자 조각(끝이 쪼개짐, 나뭇결·이음매 기준)",
+            $"판자 {coffin.LidPlankCount}개");
+        if (coffin.IsBroken)
+            Check(coffin.LastPlankPieceCount > 0 && coffin.LastPlankPiecesAlongGrain, "부서진 판자 조각이 나뭇결 방향으로 길쭉함",
+                $"조각 {coffin.LastPlankPieceCount}개, 결 방향 {(coffin.LastPlankPiecesAlongGrain ? "맞음" : "어긋남")}");
 
         CoffinOutsideFx outside = coffin.GetComponent<CoffinOutsideFx>();
         Check(outside != null && outside.OutsideReady, "부서진 뒤 보일 관 밖(밤의 묘지) 프리팹을 불러옴",
@@ -455,6 +458,94 @@ public static class DevSelfTests
         if (hands != null && hands.isActiveAndEnabled)
             hands.DevLookAt(target);
         Debug.Log($"{Tag} 금 가까이 보기 — 시험 조명 켬(마지막 타격 자리 {target:F2}), 금 {coffin.CrackCount}개(결 방향 {coffin.GrainCrackCount}, 가로 {coffin.CrossCrackCount}), 가장 넓은 틈 {coffin.WidestGap * 1000f:F1}mm. 다시 실행하면 끕니다.");
+    }
+
+    /// <summary>9f: step14 공기(불빛 근처 먼지, 화면 가장자리 어둡게)와 성능(조명·그림자·입자·남은 조각) 점검.</summary>
+    public static void RunAtmosphereAndPerformanceTests()
+    {
+        Report.Clear();
+        passed = 0;
+        total = 0;
+        Report.AppendLine($"{Tag} 공기·성능 점검 시작 (프레임 {Time.frameCount})");
+        if (!Application.isPlaying)
+        {
+            Finish("Play 중이 아니라 점검하지 않았습니다. Play를 누른 뒤 다시 실행하세요.");
+            return;
+        }
+
+        // 공기: 먼지
+        LighterController lighter = Object.FindFirstObjectByType<LighterController>();
+        LighterDustFx dust = lighter != null ? lighter.GetComponent<LighterDustFx>() : null;
+        Check(dust != null && dust.isActiveAndEnabled, "라이터에 불빛 근처 먼지(LighterDustFx)가 붙음", lighter != null ? lighter.name : "라이터 없음");
+        if (dust != null)
+        {
+            Check(dust.DustCount <= dust.MaxDust, "먼지 수가 상한 이하", $"{dust.DustCount}/{dust.MaxDust}개");
+            if (lighter.IsLit)
+                Check(dust.DustCount > 0, "불이 켜져 있으면 먼지가 떠다님", $"{dust.DustCount}개");
+            else
+                Report.AppendLine($"{Tag} 참고 — 라이터가 꺼져 있어 먼지는 보이지 않음(9b로 켜고 3초 뒤 다시 실행하면 확인).");
+        }
+
+        // 공기: 화면 가장자리
+        ViewVignette vignette = Object.FindFirstObjectByType<ViewVignette>();
+        Check(vignette != null, "평소 화면 가장자리 어둡게(ViewVignette, 후처리 아님)가 붙음", vignette != null ? $"모서리 {vignette.CornerDarkness:F2}" : "없음");
+        GameFlowManager flow = Object.FindFirstObjectByType<GameFlowManager>();
+        if (vignette != null && flow != null && flow.State == GameFlowManager.GameState.Playing)
+            Check(vignette.Visibility > 0.9f, "플레이 중에는 가장자리 어둡게가 보임", $"{vignette.Visibility:F2}");
+
+        // 필름 질감은 넣지 않음(사용자 결정)
+        int grain = 0;
+        foreach (UnityEngine.Rendering.Volume v in Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
+        {
+            UnityEngine.Rendering.VolumeProfile profile = v.sharedProfile;
+            if (v.isActiveAndEnabled && profile != null && profile.TryGet(out UnityEngine.Rendering.Universal.FilmGrain fg) && fg.active && fg.intensity.value > 0f)
+                grain++;
+        }
+        Check(grain == 0, "필름 질감 없음", $"켜진 FilmGrain {grain}개");
+
+        // 성능: 조명
+        int lights = 0, shadowLights = 0;
+        var lightNames = new List<string>();
+        foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (!l.isActiveAndEnabled || l.intensity <= 0f)
+                continue;
+            lights++;
+            lightNames.Add(l.name);
+            if (l.shadows != LightShadows.None)
+                shadowLights++;
+        }
+        string pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null ? UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline.name : "없음";
+        Check(lights <= 6, "켜진 조명 6개 이하", $"{lights}개: {string.Join(", ", lightNames)}");
+        bool mobile = pipeline.Contains("Mobile");
+        Check(mobile ? shadowLights == 0 : shadowLights <= 1, "그림자 켜진 조명: PC 설정 1개 이하, Quest(Mobile) 설정 0개",
+            $"{shadowLights}개, 지금 설정 {pipeline}");
+
+        // 성능: 입자·렌더러
+        int systems = 0, particles = 0;
+        foreach (ParticleSystem ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
+        {
+            if (!ps.gameObject.activeInHierarchy)
+                continue;
+            systems++;
+            particles += ps.particleCount;
+        }
+        Check(particles <= 600, "지금 떠 있는 입자 600개 이하", $"입자 {particles}개(시스템 {systems}개)");
+        int renderers = 0;
+        foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            if (r.enabled && r.gameObject.activeInHierarchy)
+                renderers++;
+        Report.AppendLine($"{Tag} 참고 — 켜진 렌더러 {renderers}개, 지금 렌더 설정 {pipeline}, 화면 {Screen.width}×{Screen.height}, 최근 프레임 {Time.unscaledDeltaTime * 1000f:F1}ms.");
+
+        // 성능: 부서진 뒤 남는 조각(몇 초 뒤 사라져야 함)
+        int leftovers = 0;
+        foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
+            if (t.parent == null && (t.name == "LidPlank" || t.name == "LidPiece" || t.name == "Splinter"))
+                leftovers++;
+        BreakableCoffin coffin = Object.FindFirstObjectByType<BreakableCoffin>();
+        Report.AppendLine($"{Tag} 참고 — 지금 남은 판자·나무 조각 {leftovers}개{(coffin != null && coffin.IsBroken ? "(부서진 직후면 4초 뒤 0이어야 함)" : "")}.");
+
+        Finish(null);
     }
 
     /// <summary>9d: step13 수정 — 누운 시점(시작하면 관 뚜껑을 올려다봄)과 불 타는 소리 크기.</summary>
