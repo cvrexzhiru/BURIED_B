@@ -379,8 +379,11 @@ public static class DevSelfTests
         float s3 = coffin.SagFor(3), s4 = coffin.SagFor(4), s5 = coffin.SagFor(5);
         Check(s3 <= 0f && s4 >= 0.005f && s4 <= 0.012f && s5 > s4 && s5 <= 0.025f, "4번째 타격부터 뚜껑이 1cm쯤씩 내려앉음",
             $"3회 {s3 * 100f:F1}cm, 4회 {s4 * 100f:F1}cm, 5회 {s5 * 100f:F1}cm");
-        Check(coffin.UsesPlankPieces && coffin.PlankColumns >= 3, "부서질 때 판자 조각(끝이 쪼개짐)",
-            $"판자 {coffin.PlankColumns}개 × {coffin.PlankSegments}조각");
+        Check(coffin.UsesPlankPieces && coffin.LidPlankCount >= 3, "부서질 때 판자 조각(끝이 쪼개짐, 나뭇결·이음매 기준)",
+            $"판자 {coffin.LidPlankCount}개");
+        if (coffin.IsBroken)
+            Check(coffin.LastPlankPieceCount > 0 && coffin.LastPlankPiecesAlongGrain, "부서진 판자 조각이 나뭇결 방향으로 길쭉함",
+                $"조각 {coffin.LastPlankPieceCount}개, 결 방향 {(coffin.LastPlankPiecesAlongGrain ? "맞음" : "어긋남")}");
 
         CoffinOutsideFx outside = coffin.GetComponent<CoffinOutsideFx>();
         Check(outside != null && outside.OutsideReady, "부서진 뒤 보일 관 밖(밤의 묘지) 프리팹을 불러옴",

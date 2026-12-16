@@ -1311,8 +1311,9 @@ public sealed class BreakableCoffin : MonoBehaviour
     }
 
     /// <summary>
-    /// step13: 뚜껑을 길이 방향 판자(plankColumns개)로 보고, 판자마다 plankSegments 조각으로 부러뜨려 튀게 합니다.
-    /// 부러진 끝에는 가는 나무 가시(얇은 상자 2~3개)를 붙여 쪼개진 모양을 냅니다. 재질은 뚜껑 재질(step13 나무 재질).
+    /// step13: 뚜껑을 판자로 나눠 부러뜨려 튀게 합니다. 부러진 끝에는 가는 나무 가시(얇은 상자 2~3개)를 붙여 쪼개진 모양을 냅니다.
+    /// 판자 방향·이음매는 금과 같이 뚜껑 텍스처에서 읽은 나뭇결을 따릅니다(지금 텍스처는 관 너비 방향이 결, 판자 폭 약 18cm).
+    /// 텍스처 정보가 없으면 예전처럼 관 길이 방향 판자 plankColumns개로 나눕니다. 재질은 뚜껑 재질(step13 나무 재질).
     /// </summary>
     private void SpawnPlankPieces()
     {
@@ -1329,56 +1330,111 @@ public sealed class BreakableCoffin : MonoBehaviour
             }
         }
 
-        Transform area = coffinInterior.transform;
-        Vector3 size = Vector3.Scale(coffinInterior.size, area.lossyScale);
-        Vector3 up = area.up;
-        Vector3 lidCenter = lidSurface != null
-            ? lidSurface.position
-            : area.TransformPoint(coffinInterior.center + Vector3.up * coffinInterior.size.y * 0.5f);
-        float plankWidth = size.x / plankColumns;
+        EnsureLidLayout();
+        Vector3 up = UpAxis;
+        Vector3 grain = LidForward;
+        Vector3 across = LidRight;
+        float halfAlong = LidHalfLength;
         var block = new MaterialPropertyBlock();
+        lastPlankPieceCount = 0;
+        lastPlankPiecesAlongGrain = true;
 
-        for (int column = 0; column < plankColumns; column++)
+        // 판자 길이(결 방향)에 따라 부러지는 조각 수: 판자가 짧으면 적게(약 30cm마다 한 번)
+        int segments = lidLayoutFromUv
+            ? Mathf.Clamp(Mathf.RoundToInt(halfAlong * 2f / 0.3f), 1, plankSegments)
+            : plankSegments;
+
+        foreach (int plank in PlanksOnLid())
         {
+            PlankBounds(plank, out float min, out float max);
+            float plankWidth = max - min;
+            if (plankWidth < 0.02f)
+                continue;
+            float x = (min + max) * 0.5f;
+
             // 판자마다 부러지는 자리를 조금씩 다르게
             var cuts = new List<float> { 0f, 1f };
-            for (int s = 1; s < plankSegments; s++)
-                cuts.Add(Mathf.Clamp01((float)s / plankSegments + UnityEngine.Random.Range(-0.12f, 0.12f)));
+            for (int s = 1; s < segments; s++)
+                cuts.Add(Mathf.Clamp01((float)s / segments + UnityEngine.Random.Range(-0.12f, 0.12f)));
             cuts.Sort();
 
-            float x = (column + 0.5f) * plankWidth - size.x * 0.5f;
             for (int s = 0; s + 1 < cuts.Count; s++)
             {
-                float z0 = cuts[s] * size.z - size.z * 0.5f;
-                float z1 = cuts[s + 1] * size.z - size.z * 0.5f;
-                float length = Mathf.Max(0.05f, z1 - z0);
-                Vector3 position = lidCenter + area.right * x + area.forward * ((z0 + z1) * 0.5f) + up * (pieceThickness * 0.5f);
+                float y0 = cuts[s] * halfAlong * 2f - halfAlong;
+                float y1 = cuts[s + 1] * halfAlong * 2f - halfAlong;
+                float length = Mathf.Max(0.05f, y1 - y0);
                 float width = plankWidth * UnityEngine.Random.Range(0.86f, 0.96f);
+                Vector3 position = LidWorld(new Vector2(x, (y0 + y1) * 0.5f), 0f) + up * (pieceThickness * 0.5f);
 
+                // 상자의 로컬 X = 나뭇결(텍스처 U가 X를 따라가므로 결이 판자 길이 방향으로 보임), 로컬 Z = 판자 폭 방향
                 var piece = new GameObject("LidPlank", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(Rigidbody));
-                piece.transform.SetPositionAndRotation(position, area.rotation * Quaternion.Euler(0f, UnityEngine.Random.Range(-3f, 3f), 0f));
-                piece.transform.localScale = new Vector3(width, pieceThickness, length);
+                Quaternion rotation = Quaternion.LookRotation(across, up) * Quaternion.Euler(0f, UnityEngine.Random.Range(-3f, 3f), 0f);
+                piece.transform.SetPositionAndRotation(position, rotation);
+                piece.transform.localScale = new Vector3(length, pieceThickness, width);
                 piece.GetComponent<MeshFilter>().sharedMesh = CubeMesh;
                 var renderer = piece.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                SetWoodTiling(renderer, block, width, length);
+                SetWoodTiling(renderer, block, length, width);
+                if (Mathf.Abs(Vector3.Dot(piece.transform.right, grain)) < 0.95f)
+                    lastPlankPiecesAlongGrain = false;
 
-                // 부러진 끝(관 끝이 아닌 쪽)에 나무 가시
-                if (s > 0)
-                    AddSplinterTeeth(piece.transform, material, -1f, width, length, block);
-                if (s + 2 < cuts.Count)
-                    AddSplinterTeeth(piece.transform, material, 1f, width, length, block);
+                // 부러진 끝(뚜껑 가장자리가 아닌 쪽)에 나무 가시. 가시는 로컬 Z 끝에 붙으므로 결 방향 끝을 가리키게 따로 돌린 자식에 붙입니다.
+                if (s > 0 || s + 2 < cuts.Count)
+                {
+                    var teethFrame = new GameObject("Ends").transform;
+                    teethFrame.SetParent(piece.transform, false);
+                    teethFrame.localRotation = Quaternion.Euler(0f, 90f, 0f); // 자식의 Z = 부모의 X(결 방향)
+                    // 90도로 돌렸으므로 자식 공간의 배율은 그대로 (폭, 두께, 길이)가 됩니다.
+                    if (s + 2 < cuts.Count)
+                        AddSplinterTeeth(teethFrame, material, 1f, width, length, block);
+                    if (s > 0)
+                        AddSplinterTeeth(teethFrame, material, -1f, width, length, block);
+                }
 
                 var body = piece.GetComponent<Rigidbody>();
                 body.mass = 0.25f * length;
-                Vector3 outward = (area.right * x + area.forward * ((z0 + z1) * 0.5f)).normalized;
+                Vector3 outward = (across * x + grain * ((y0 + y1) * 0.5f)).normalized;
                 body.linearVelocity = up * (pieceSpeed * UnityEngine.Random.Range(0.7f, 1.2f)) + outward * UnityEngine.Random.Range(0.2f, 0.7f);
                 body.angularVelocity = UnityEngine.Random.insideUnitSphere * 5f;
 
                 spawnedPieces.Add(piece);
+                lastPlankPieceCount++;
                 Destroy(piece, pieceLifetime);
             }
+        }
+
+        Debug.Log($"[관 파괴] 판자 조각 {lastPlankPieceCount}개(판자 {LidPlankCount}개 × 최대 {segments}조각, 나뭇결 방향 {(lastPlankPiecesAlongGrain ? "맞음" : "어긋남")})", this);
+    }
+
+    private int lastPlankPieceCount;
+    private bool lastPlankPiecesAlongGrain = true;
+
+    /// <summary>마지막으로 부서질 때 만든 판자 조각 수</summary>
+    public int LastPlankPieceCount => lastPlankPieceCount;
+    /// <summary>마지막 판자 조각이 모두 나뭇결 방향으로 길쭉했는지</summary>
+    public bool LastPlankPiecesAlongGrain => lastPlankPiecesAlongGrain;
+    /// <summary>뚜껑에 놓인 판자 수(나뭇결·이음매 기준)</summary>
+    public int LidPlankCount { get { int n = 0; foreach (int _ in PlanksOnLid()) n++; return n; } }
+
+    /// <summary>뚜껑 안에 들어와 있는 판자 번호들(결을 가로지르는 방향으로 차례대로)</summary>
+    private IEnumerable<int> PlanksOnLid()
+    {
+        EnsureLidLayout();
+        if (!lidLayoutFromUv)
+        {
+            for (int i = 0; i < plankColumns; i++)
+                yield return i;
+            yield break;
+        }
+
+        float half = HalfAcrossGrain - 0.001f;
+        int a = PlankIndex(-half), b = PlankIndex(half);
+        for (int i = Mathf.Min(a, b); i <= Mathf.Max(a, b); i++)
+        {
+            PlankBounds(i, out float min, out float max);
+            if (max - min > 0.02f)
+                yield return i;
         }
     }
 
