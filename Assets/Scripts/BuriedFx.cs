@@ -35,7 +35,11 @@ public static class BuriedFx
             AddOnce<LighterFlameFx>(lighter.gameObject, scene); // step11 불빛 일렁임·움직임 반응·연기·그림자
         }
         foreach (BreakableCoffin coffin in Object.FindObjectsByType<BreakableCoffin>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
             AddOnce<CoffinHitDebris>(coffin.gameObject, scene);
+            AddOnce<CoffinWoodFx>(coffin.gameObject, scene); // step13 나무 재질·흠집·흙
+            AddOnce<CoffinOutsideFx>(coffin.gameObject, scene); // step13 수정: 부서진 뒤 밤의 묘지
+        }
         foreach (HangingTinCanController can in Object.FindObjectsByType<HangingTinCanController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             AddOnce<TinCanClack>(can.gameObject, scene);
         foreach (GameFlowManager flow in Object.FindObjectsByType<GameFlowManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))

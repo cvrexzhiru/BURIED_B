@@ -61,6 +61,17 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField] private float minimumPitch = -115f;
     [Tooltip("고개를 숙이는(아래를 보는) 한계(도)")]
     [SerializeField] private float maximumPitch = 45f;
+    [Tooltip("시작할 때 고개 각도(도, 음수가 위). 누워서 깨어나므로 -85면 관 뚜껑을 올려다봅니다(step13). 0이면 관의 발 쪽 정면.")]
+    [SerializeField, Range(-115f, 45f)] private float lyingStartPitch = -85f;
+
+    /// <summary>지금 시점 고개 각도(도, 음수가 위). 자동 점검용</summary>
+    internal float CurrentPitch => smoothedPitch;
+
+    // Game 창에 포커스가 들어오거나 커서를 다시 잠근 직후에는 커서가 가운데로 옮겨지며 큰 마우스 이동값이 한 번 들어옵니다.
+    // 그 값으로 시점이 휙 돌지 않도록(시작 시점이 뚜껑을 벗어나지 않도록) 몇 프레임 무시합니다(step13).
+    private const int MouseSettleFrames = 3;
+    private int ignoreMouseFrames = MouseSettleFrames;
+    private bool wasFocused;
 
     internal Camera TrackingCamera => viewCamera;
     internal BoxCollider PlayArea => playArea;
@@ -376,6 +387,11 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         CaptureWristRotations();
         ApplyPcNearClipPlane();
         CreateCameraLookPivot();
+        // 누워서 깨어나므로 처음엔 관 뚜껑을 올려다봅니다(step13). 타이틀에서 마우스를 움직였어도 눈을 뜰 때 다시 맞춥니다.
+        ResetToLyingView();
+        lyingFlow = FindAnyObjectByType<GameFlowManager>();
+        if (lyingFlow != null)
+            lyingFlow.StateChanged += OnLyingFlowStateChanged;
         previousCursorLockMode = Cursor.lockState;
         previousCursorVisible = Cursor.visible;
         Cursor.lockState = CursorLockMode.Locked;
@@ -1352,7 +1368,11 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
     private void RotateCamera()
     {
-        if (viewCamera == null || Mouse.current == null || !Application.isFocused)
+        bool focused = Application.isFocused;
+        if (focused && !wasFocused)
+            ignoreMouseFrames = MouseSettleFrames;
+        wasFocused = focused;
+        if (viewCamera == null || Mouse.current == null || !focused)
             return;
 
         Keyboard keyboard = Keyboard.current;
@@ -1370,6 +1390,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
+                ignoreMouseFrames = MouseSettleFrames;
             }
 
             return;
@@ -1380,6 +1401,12 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
         bool releaseKeyPressed = keyboard != null && keyboard.fKey.wasPressedThisFrame;
         bool interactionInputPressed = leftPressed || rightPressed || releaseKeyPressed;
         Vector2 delta = Mouse.current.delta.ReadValue();
+        if (ignoreMouseFrames > 0)
+        {
+            ignoreMouseFrames--;
+            delta = Vector2.zero;
+        }
+
         Quaternion cameraRotationBefore = cameraLookPivot != null
             ? cameraLookPivot.localRotation
             : viewCamera.transform.localRotation;
@@ -1399,8 +1426,7 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         smoothedYaw = SmoothHeadAngle(smoothedYaw, yaw, ref yawSmoothVelocity);
         smoothedPitch = SmoothHeadAngle(smoothedPitch, pitch, ref pitchSmoothVelocity);
-        if (cameraLookPivot != null)
-            cameraLookPivot.localRotation = Quaternion.Euler(smoothedPitch, smoothedYaw, 0f);
+        ApplyLookRotation();
 
 #if UNITY_EDITOR
         if (interactionInputPressed)
@@ -1437,6 +1463,53 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
         return Mathf.SmoothDampAngle(current, target, ref velocity,
             headRotationSmoothTime, Mathf.Infinity, Time.unscaledDeltaTime);
+    }
+
+    private GameFlowManager lyingFlow;
+
+    private void OnLyingFlowStateChanged(GameFlowManager.GameState state)
+    {
+        if (state == GameFlowManager.GameState.WakingUp)
+            ResetToLyingView();
+    }
+
+#if UNITY_EDITOR
+    /// <summary>개발용(자동 점검 9e): 시점을 한 점을 바라보게 돌립니다.</summary>
+    internal void DevLookAt(Vector3 world)
+    {
+        if (cameraLookPivot == null)
+            return;
+        Transform parent = cameraLookPivot.parent;
+        Vector3 d = world - cameraLookPivot.position;
+        d = (parent != null ? parent.InverseTransformDirection(d) : d).normalized;
+        float yawDeg = Mathf.Asin(Mathf.Clamp(d.x, -1f, 1f)) * Mathf.Rad2Deg;
+        float pitchDeg = Mathf.Atan2(-d.y, d.z) * Mathf.Rad2Deg;
+        yaw = smoothedYaw = Mathf.Clamp(yawDeg, minimumYaw, maximumYaw);
+        pitch = smoothedPitch = Mathf.Clamp(pitchDeg, minimumPitch, maximumPitch);
+        pitchSmoothVelocity = yawSmoothVelocity = 0f;
+        ApplyLookRotation();
+    }
+#endif
+
+    /// <summary>시점을 누운 자세 시작 각도(관 뚜껑을 올려다봄)로 되돌립니다.</summary>
+    private void ResetToLyingView()
+    {
+        pitch = smoothedPitch = Mathf.Clamp(lyingStartPitch, minimumPitch, maximumPitch);
+        yaw = smoothedYaw = 0f;
+        pitchSmoothVelocity = yawSmoothVelocity = 0f;
+        ignoreMouseFrames = MouseSettleFrames;
+        ApplyLookRotation();
+        Debug.Log($"[PC 시점] 누운 자세 시작 각도로 맞춤: 고개 {pitch:F0}도(음수가 위, 관 뚜껑을 올려다봄)", this);
+    }
+
+    /// <summary>
+    /// 고개 회전을 적용합니다. 좌우 돌리기는 머리 자신의 위쪽 축(목)을 중심으로 돌아서,
+    /// 누워서 뚜껑을 볼 때 마우스를 좌우로 움직이면 화면이 구르지 않고 옆 벽 쪽으로 고개가 돌아갑니다(step13).
+    /// </summary>
+    private void ApplyLookRotation()
+    {
+        if (cameraLookPivot != null)
+            cameraLookPivot.localRotation = Quaternion.AngleAxis(smoothedPitch, Vector3.right) * Quaternion.AngleAxis(smoothedYaw, Vector3.up);
     }
 
     private void CreateCameraLookPivot()
@@ -1670,6 +1743,12 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
 
     private void OnDisable()
     {
+        if (lyingFlow != null)
+        {
+            lyingFlow.StateChanged -= OnLyingFlowStateChanged;
+            lyingFlow = null;
+        }
+
         VG_Controller.OnPostUpdate.RemoveListener(ApplyHandOffsetsAfterVirtualGrasp);
         RestoreAppliedHandOffsets();
         RestoreSimulatorPoseInputs();

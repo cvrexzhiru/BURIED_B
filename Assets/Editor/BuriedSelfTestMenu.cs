@@ -116,6 +116,61 @@ public static class BuriedSelfTestMenu
         flow.DevForceEscape();
     }
 
+    [MenuItem("BURIED/자동 점검/9a. 관 재질·파괴 단계 (Play 중)")]
+    private static void RunCoffinWood()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunCoffinWoodTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/9c. 관 한 번 치기 (Play 중, 망치 없이)")]
+    private static void HitCoffinOnce()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        GameFlowManager flow = UnityEngine.Object.FindFirstObjectByType<GameFlowManager>();
+        if (flow == null)
+        {
+            UnityEngine.Debug.LogWarning("[자동 점검] 관 한 번 치기 — GameFlowManager가 없습니다.");
+            return;
+        }
+
+        flow.DevHitCoffin();
+    }
+
+    [MenuItem("BURIED/자동 점검/9d. 누운 시점·불 소리 (Play 중)")]
+    private static void RunLyingView()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤(타이틀 화면이어도 됨) 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.RunLyingViewTests();
+    }
+
+    [MenuItem("BURIED/자동 점검/9e. 금 가까이 보기 켜기·끄기 (Play 중, 시험 조명)")]
+    private static void InspectCracks()
+    {
+        if (!EditorApplication.isPlaying)
+        {
+            EditorUtility.DisplayDialog("BURIED 자동 점검", "Play를 누른 뒤 9c로 관을 친 다음 다시 실행하세요.", "확인");
+            return;
+        }
+
+        DevSelfTests.ToggleCrackInspectLight();
+    }
+
     [MenuItem("BURIED/자동 점검/9. 불빛·불꽃 (Play 중)")]
     private static void RunFlame()
     {

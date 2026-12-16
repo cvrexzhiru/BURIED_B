@@ -258,6 +258,37 @@ public sealed class GameFlowManager : MonoBehaviour
         oxygenManager.AddPenalty(oxygenManager.maxOxygen);
     }
 
+    /// <summary>개발용(자동 점검 9c): 타이틀이면 게임을 시작하고, 플레이가 되면 망치 없이 관 뚜껑을 한 번 칩니다.</summary>
+    public void DevHitCoffin()
+    {
+        StartCoroutine(DevHitCoffinRoutine());
+    }
+
+    private IEnumerator DevHitCoffinRoutine()
+    {
+        if (State == GameState.Title)
+        {
+            if (UseMenu)
+                titleMenu.Hide();
+            OnMenuStartRequested();
+        }
+
+        float limit = Time.time + 20f;
+        while (State != GameState.Playing && Time.time < limit)
+            yield return null;
+        BreakableCoffin coffin = FindAnyObjectByType<BreakableCoffin>();
+        if (State != GameState.Playing || coffin == null)
+        {
+            Debug.LogWarning("[자동 점검] 관 한 번 치기 — 플레이 상태가 되지 않았거나 관이 없습니다.", this);
+            yield break;
+        }
+
+        coffin.DevHitOnce();
+        yield return new WaitForSeconds(0.6f);
+        CoffinWoodFx wood = coffin.GetComponent<CoffinWoodFx>();
+        Debug.Log($"[자동 점검] 관 한 번 치기 — 타격 {coffin.HitCount}/{coffin.HitsToBreak}, 처짐 {coffin.CurrentSag * 100f:F1}cm, 흠집 {(wood != null ? wood.DentCount : 0)}, 흙 흐르는 자리 {(wood != null ? wood.TricklePoints : 0)}", this);
+    }
+
     /// <summary>개발용(자동 점검 9b): 타이틀이면 게임을 시작하고, 플레이가 되면 손에 들지 않은 라이터도 켜 둡니다(불빛·불꽃 눈으로 확인용).</summary>
     public void DevStartAndLight(bool on)
     {
