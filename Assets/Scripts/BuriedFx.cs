@@ -38,6 +38,7 @@ public static class BuriedFx
         {
             AddOnce<CoffinHitDebris>(coffin.gameObject, scene);
             AddOnce<CoffinWoodFx>(coffin.gameObject, scene); // step13 나무 재질·흠집·흙
+            AddOnce<CoffinOutsideFx>(coffin.gameObject, scene); // step13 수정: 부서진 뒤 밤의 묘지
         }
         foreach (HangingTinCanController can in Object.FindObjectsByType<HangingTinCanController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             AddOnce<TinCanClack>(can.gameObject, scene);

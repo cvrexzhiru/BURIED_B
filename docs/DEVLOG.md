@@ -20,6 +20,14 @@
   - 씬에 남은 예전 값이 새 기본값을 덮지 않도록 필드 이름을 바꿈(breakAfterHits, sagStartHit·sagStepPerHit·sagLimit, crackStartGap·crackGapPerHit·crackMaxGap, freshWoodRimWidth, grainCrackLength·grainCrackGrowth). BuriedDevSceneSetup 보고도 breakAfterHits로.
   - 확인(17:28, AI 화면 조작): 9a 20/20(6번에 부서짐, 4회 0.9cm·5회 1.8cm, 가장 긴 금 42cm, 틈 13mm, 가시 14개). 9e 화면에서 결을 따라 밝은 테두리와 어두운 틈이 또렷하게 보임. 6번째에 부서지고 탈출 연출까지 정상.
   - 지금 관 밖: 위쪽 면을 지우면 기본 하늘(회색빛)만 보이고 약 0.8초 뒤 흰 화면·"탈출 성공". → 무엇을 보여 줄지 사용자에게 물어봄.
+- 18:16 사용자 결정 "추천대로": B(흙 구덩이 + 밤의 묘지), 부서진 뒤 3초 보여 주기. 사용자가 Kenney Graveyard Kit(CC0)을 `Assets/kenney_graveyard-kit`에 넣음(FBX 89개, colormap 1장; GLB·OBJ 폴더도 함께 들어옴).
+  - 새 에디터 메뉴 `BURIED > 개발 씬 > 관 밖 묘지 프리팹 만들기`(BuriedOutsideBuilder): `Assets/Resources/BuriedFx/P_CoffinOutside.prefab`과 밤하늘 `M_NightSky.mat`(Skybox/Procedural)을 만듦. 프리팹 원점 = 관 뚜껑 안쪽 가운데. 땅 높이 = 뚜껑 위 1.35m, 구덩이 입구 1.2×2.9m, 흙벽 4·관 둘레 흙 메움 4·땅 4·흙 더미, Kenney 모델 17개(머리 쪽 끝 큰 십자 묘비, 소나무 3그루, 흙 꽂힌 삽, 등불, 묘비 5, 철 울타리 5, 돌), 달빛(약한 푸른 방향광)·등불(점광원), 달(코드로 그린 달 그림)·별 600개(한 메시). 흙 텍스처·재질은 `Assets/_Project/Art/Outside/`(코드로 만든 노이즈). 콜라이더·그림자 없음.
+  - 소품 위치는 누운 눈(관 머리 쪽, Z ≈ -0.96)에서 올려다볼 때 구덩이 입구 안에 보이도록 맞춤(처음엔 흙 더미·삽이 입구를 가리고 나무·달이 입구 밖이라 다시 배치).
+  - 새 CoffinOutsideFx(BuriedFx가 관에 붙임, 씬 변경 없음): 프리팹을 숨겨 두었다가 부서지는 순간 켜고 하늘을 밤하늘로·주변광을 어두운 푸른빛으로, 부서질 때 빛(BreakLight, 원래 흰 빛 8)을 달빛 색·최대 1.6으로. Kenney 소품의 밝은 만화 색에 밤 색(0.3, 0.33, 0.42)을 곱해 실루엣처럼. 부서진 뒤 탈출 엔딩 전까지 산소 감소를 멈춤(3초 사이 실패로 넘어가지 않게).
+  - BreakableCoffin: `escapeDelaySeconds` 3초(예전 escapeDelay 0.8, 이름 바꿈), BreakLight·EscapeDelay 공개.
+  - 9a에 항목 추가(관 밖 프리팹 불러옴, 3초, 부서진 뒤 관 밖·밤하늘 켜짐) → 22/22.
+  - 확인(18:20~18:27, AI 화면 조작): 6번째 타격 1.3초 뒤 화면 — 양옆 관 벽 사이로 구덩이 입구, 밤하늘·별·달, 머리 쪽 십자 묘비 실루엣, 소나무 실루엣이 보이고 3초 뒤 흰 화면·"탈출 성공".
+  - 확인 못 함: VR 시야(PC보다 넓어 흙벽·묘지가 더 보일 것), Quest 성능.
 
 ## 2026-12-15 (3) — [step13] 관 나무 재질·맞은 자리 흠집·흙·뚜껑 처짐·판자 조각 (고도화 3단계) [PC 검증 필요] [VR 검증 필요]
 

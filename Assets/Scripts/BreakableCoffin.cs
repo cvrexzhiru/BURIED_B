@@ -96,7 +96,7 @@ public sealed class BreakableCoffin : MonoBehaviour
     [SerializeField, Range(0f, 30f)] private float breakLightIntensity = 8f;
     [SerializeField, Range(0f, 3f)] private float breakLightRampTime = 0.5f;
     [Tooltip("부서진 뒤 탈출 엔딩(흰 빛)으로 넘어가기까지의 시간(초)입니다.")]
-    [SerializeField, Range(0f, 3f)] private float escapeDelay = 0.8f;
+    [SerializeField, Range(0f, 6f)] private float escapeDelaySeconds = 3f;
 
     [Header("소리 (선택)")]
     [SerializeField] private AudioSource audioSource;
@@ -171,6 +171,10 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     public int HitCount { get; private set; }
     public int HitsToBreak => breakAfterHits;
+    /// <summary>부서진 뒤 탈출 엔딩(흰 빛)까지 기다리는 시간(초)</summary>
+    public float EscapeDelay => escapeDelaySeconds;
+    /// <summary>부서질 때 켜지는 빛(관 위쪽). CoffinOutsideFx가 달빛처럼 바꿉니다.</summary>
+    public Light BreakLight => breakLight;
     public bool IsBroken { get; private set; }
 
     private Transform crackRoot;
@@ -292,8 +296,9 @@ public sealed class BreakableCoffin : MonoBehaviour
 
     private IEnumerator EscapeAfterDelay()
     {
-        if (escapeDelay > 0f)
-            yield return new WaitForSeconds(escapeDelay);
+        // 부서진 뒤 관 밖(밤의 묘지, CoffinOutsideFx)을 잠시 보여 준 다음 탈출 엔딩으로 넘어갑니다.
+        if (escapeDelaySeconds > 0f)
+            yield return new WaitForSeconds(escapeDelaySeconds);
 
         if (gameFlow != null)
             gameFlow.TriggerEscape();

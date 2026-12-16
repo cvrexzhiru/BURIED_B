@@ -382,6 +382,14 @@ public static class DevSelfTests
         Check(coffin.UsesPlankPieces && coffin.PlankColumns >= 3, "부서질 때 판자 조각(끝이 쪼개짐)",
             $"판자 {coffin.PlankColumns}개 × {coffin.PlankSegments}조각");
 
+        CoffinOutsideFx outside = coffin.GetComponent<CoffinOutsideFx>();
+        Check(outside != null && outside.OutsideReady, "부서진 뒤 보일 관 밖(밤의 묘지) 프리팹을 불러옴",
+            outside == null ? "CoffinOutsideFx 없음" : (outside.OutsideReady ? outside.Outside.name : "프리팹 없음 — BURIED > 개발 씬 > 관 밖 묘지 프리팹 만들기"));
+        Check(Mathf.Abs(coffin.EscapeDelay - 3f) < 0.01f, "부서진 뒤 3초 동안 관 밖을 보여 주고 탈출 엔딩", $"{coffin.EscapeDelay:F1}초");
+        if (coffin.IsBroken && outside != null)
+            Check(outside.OutsideShown && RenderSettings.skybox != null && RenderSettings.skybox.name.Contains("NightSky"), "부서진 뒤 관 밖과 밤하늘이 켜짐",
+                $"관 밖 {(outside.OutsideShown ? "켜짐" : "꺼짐")}, 하늘 {(RenderSettings.skybox != null ? RenderSettings.skybox.name : "없음")}");
+
         Report.AppendLine($"{Tag} 참고 — 소리 파일: 삐걱 {(wood.HasCreakSound ? "있음" : "없음(소리 없이)")}, 흙 흐르는 소리 {(wood.HasTrickleSound ? "있음" : "없음(소리 없이)")}.");
 
         if (coffin.HitCount > 0 && !coffin.IsBroken)
