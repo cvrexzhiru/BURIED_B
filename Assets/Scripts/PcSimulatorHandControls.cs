@@ -61,11 +61,24 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [SerializeField] private float minimumPitch = -115f;
     [Tooltip("고개를 숙이는(아래를 보는) 한계(도)")]
     [SerializeField] private float maximumPitch = 45f;
-    [Tooltip("시작할 때 고개 각도(도, 음수가 위). 누워서 깨어나므로 -85면 관 뚜껑을 올려다봅니다(step13). 0이면 관의 발 쪽 정면.")]
+    [Tooltip("시작할 때 고개 각도(도, 음수가 위). 누워서 깨어나므로 -85면 관 뚜껑을 올려다봅니다(step13). 0이면 관의 발 쪽 정면. 아래 '양철통 보이게'를 켜면 양철통을 찾지 못했을 때만 씁니다.")]
     [SerializeField, Range(-115f, 45f)] private float lyingStartPitch = -85f;
+    [Tooltip("켜면 VR과 같게, 시작 화면 아래쪽에 양철통 윗부분이 걸쳐 보이도록 시작 고개 각도를 양철통 위치에서 구합니다(step16).")]
+    [SerializeField] private bool lyingStartShowsTinCan = true;
+    [Tooltip("양철통 윗면을 화면 가운데와 아래 끝 사이 어디에 둘지(0 = 가운데, 1 = 아래 끝). VR(Quest 3S)에서 30도/45도 ≈ 0.67과 같은 화면 구도입니다.")]
+    [SerializeField, Range(0.2f, 0.95f)] private float lyingTinTopScreenFraction = 0.67f;
 
     /// <summary>지금 시점 고개 각도(도, 음수가 위). 자동 점검용</summary>
     internal float CurrentPitch => smoothedPitch;
+
+    /// <summary>마지막 시작 시점 맞춤에서 쓴 고개 각도(도, 음수가 위). 자동 점검용</summary>
+    internal float LyingStartPitchApplied { get; private set; } = float.NaN;
+
+    /// <summary>마지막 시작 시점 맞춤에서 양철통 윗면이 시선 중심보다 몇 도 아래였는지. 재지 못했으면 NaN. 자동 점검용</summary>
+    internal float LyingTinTopBelowViewCenter { get; private set; } = float.NaN;
+
+    /// <summary>PC 카메라 세로 시야의 절반(도). 자동 점검용</summary>
+    internal float HalfVerticalFov => viewCamera != null ? viewCamera.fieldOfView * 0.5f : 30f;
 
     // Game 창에 포커스가 들어오거나 커서를 다시 잠근 직후에는 커서가 가운데로 옮겨지며 큰 마우스 이동값이 한 번 들어옵니다.
     // 그 값으로 시점이 휙 돌지 않도록(시작 시점이 뚜껑을 벗어나지 않도록) 몇 프레임 무시합니다(step13).
@@ -1491,15 +1504,38 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     }
 #endif
 
-    /// <summary>시점을 누운 자세 시작 각도(관 뚜껑을 올려다봄)로 되돌립니다.</summary>
+    /// <summary>시점을 누운 자세 시작 각도(관 위쪽, 화면 아래쪽에 양철통 윗부분)로 되돌립니다.</summary>
     private void ResetToLyingView()
     {
-        pitch = smoothedPitch = Mathf.Clamp(lyingStartPitch, minimumPitch, maximumPitch);
+        float startPitch = lyingStartPitch;
+        string note = "관 뚜껑을 올려다봄";
+        LyingTinTopBelowViewCenter = float.NaN;
+        if (lyingStartShowsTinCan && cameraLookPivot != null)
+        {
+            // step16: 양철통 윗면이 화면 가운데와 아래 끝 사이(lyingTinTopScreenFraction)에 오게 합니다. VR과 같은 구도.
+            float below = HalfVerticalFov * lyingTinTopScreenFraction;
+            // 눈 위치는 VR 머리 기준점과 같게 관 안 공간 벽에서 0.14m 안쪽으로 맞춰 잽니다(카메라 시작점이 관 안 공간 밖일 때).
+            Vector3 eye = LyingStartView.ClampEyeInside(playArea, cameraLookPivot.position, 0.14f);
+            if (LyingStartView.TryGetTilt(cameraLookPivot.parent, Quaternion.identity, eye, below,
+                    out float tilt, out float tinTop))
+            {
+                startPitch = -tilt;
+                LyingTinTopBelowViewCenter = tilt - tinTop;
+                note = $"양철통 윗면이 시선 중심보다 {LyingTinTopBelowViewCenter:F0}도 아래(화면 아래 끝 {HalfVerticalFov:F0}도)";
+            }
+            else
+            {
+                note = "양철통을 찾지 못해 관 뚜껑을 올려다봄";
+            }
+        }
+
+        pitch = smoothedPitch = Mathf.Clamp(startPitch, minimumPitch, maximumPitch);
+        LyingStartPitchApplied = pitch;
         yaw = smoothedYaw = 0f;
         pitchSmoothVelocity = yawSmoothVelocity = 0f;
         ignoreMouseFrames = MouseSettleFrames;
         ApplyLookRotation();
-        Debug.Log($"[PC 시점] 누운 자세 시작 각도로 맞춤: 고개 {pitch:F0}도(음수가 위, 관 뚜껑을 올려다봄)", this);
+        Debug.Log($"[PC 시점] 누운 자세 시작 각도로 맞춤: 고개 {pitch:F0}도(음수가 위, -90이면 뚜껑 정면), {note}\n  {LyingStartView.LastDetail}", this);
     }
 
     /// <summary>

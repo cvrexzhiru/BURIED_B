@@ -102,6 +102,10 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
     [SerializeField] private LyingViewMode lyingView = LyingViewMode.Auto;
     [Tooltip("자동일 때, 보정 순간 헤드셋 정면이 수평보다 이 각도(도) 넘게 위를 보면 실제로 누워 있다고 봅니다.")]
     [SerializeField, Range(30f, 85f)] private float physicallyLyingAngle = 50f;
+    [Tooltip("켜면 정면을 볼 때 관 뚜껑만 보이지 않고, 화면 아래쪽에 양철통 윗부분이 걸쳐 보이도록 시선을 발 쪽으로 조금 내립니다(step16). 끄면 정면 = 관 뚜껑(step13).")]
+    [SerializeField] private bool lyingViewShowsTinCan = true;
+    [Tooltip("정면을 볼 때 양철통 윗면을 시선 중심보다 이 각도(도)만큼 아래에 둡니다. Quest 3S 화면 아래 끝이 약 45도이므로 30이면 통 윗부분이 아래쪽에 걸쳐 보입니다.")]
+    [SerializeField, Range(10f, 45f)] private float lyingTinTopBelowCenter = 30f;
 
     [Header("VR 근거리 표시")]
     [Tooltip("VR 세션 동안 카메라 근거리 클립면을 이 값으로 낮춥니다. 손 프리팹 카메라 기본값 0.3m에서는 관 뚜껑·벽·손이 잘려 보입니다.")]
@@ -321,14 +325,33 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         float lookUp = HeadLookUpAngle(headPose.rotation);
         LyingViewApplied = lyingView == LyingViewMode.Always ||
                            (lyingView == LyingViewMode.Auto && lookUp < physicallyLyingAngle);
-        // 누운 자세: 몸의 좌우 축을 중심으로 -90도 → 실제 정면(수평)은 관 위쪽(뚜껑), 실제 위(정수리)는 관 머리 쪽.
-        Quaternion lie = LyingViewApplied ? Quaternion.AngleAxis(-90f, Vector3.right) : Quaternion.identity;
+        // 머리 기준점을 먼저 정해야 그 자리에서 양철통이 보이는 높이를 잴 수 있습니다(기준점은 시점 회전과 무관).
+        UpdateHeadRest();
+        // 누운 자세: 몸의 좌우 축을 중심으로 LyingTilt도 → 실제 정면(수평)은 관 위쪽, 실제 위(정수리)는 관 머리 쪽.
+        // step16: 90도(바로 위 뚜껑) 대신 양철통 윗부분이 화면 아래쪽에 보이는 높이로 맞춥니다.
+        string tiltNote = "";
+        LyingTilt = LyingStartView.LidTilt;
+        TinTopBelowViewCenter = float.NaN;
+        if (LyingViewApplied && lyingViewShowsTinCan)
+        {
+            Vector3 eye = cameraParent != null ? cameraParent.TransformPoint(headRestLocal) : headRestLocal;
+            if (LyingStartView.TryGetTilt(cameraParent, cameraYaw, eye, lyingTinTopBelowCenter, out float tilt, out float tinTop))
+            {
+                LyingTilt = tilt;
+                TinTopBelowViewCenter = tilt - tinTop;
+                tiltNote = $", 시선 높이 {tilt:F0}도(90이면 뚜껑 정면) → 양철통 윗면이 시선 중심보다 {TinTopBelowViewCenter:F0}도 아래 ({LyingStartView.LastDetail})";
+            }
+            else
+            {
+                tiltNote = ", 양철통을 찾지 못해 시선 높이 90도(뚜껑 정면)";
+            }
+        }
+        Quaternion lie = LyingViewApplied ? Quaternion.AngleAxis(-LyingTilt, Vector3.right) : Quaternion.identity;
         trackingAlignment = cameraYaw * lie * Quaternion.Inverse(headYaw);
         headCalibrated = true;
-        UpdateHeadRest();
         Debug.Log($"[XR 추적] 시점 맞춤({reason}): 좌우 {(Quaternion.Inverse(headYaw) * cameraYaw).eulerAngles.y:F0}도 회전, " +
                   (LyingViewApplied
-                      ? $"누운 자세 적용(헤드셋 정면이 수평보다 {lookUp:F0}도 위 → 정면을 보면 관 뚜껑이 보임)"
+                      ? $"누운 자세 적용(헤드셋 정면이 수평보다 {lookUp:F0}도 위 → 정면을 보면 관 위쪽이 보임{tiltNote})"
                       : $"누운 자세 안 함({(lyingView == LyingViewMode.Off ? "설정 끔" : $"헤드셋이 이미 {lookUp:F0}도 위를 봄, 실제로 누운 것으로 봄")})") +
                   $", 헤드셋 기울기 위아래 {SignedAngle(headPose.rotation.eulerAngles.x):F0}도·옆 {SignedAngle(headPose.rotation.eulerAngles.z):F0}도", this);
     }
@@ -506,8 +529,14 @@ public sealed class ControllerHandPoseBridge : MonoBehaviour
         return Mathf.Asin(y) * Mathf.Rad2Deg;
     }
 
-    /// <summary>마지막 보정에서 누운 자세(정면 = 관 뚜껑)를 적용했는지</summary>
+    /// <summary>마지막 보정에서 누운 자세(정면 = 관 위쪽)를 적용했는지</summary>
     public bool LyingViewApplied { get; private set; }
+
+    /// <summary>누운 자세 시선 높이(도). 90 = 정면이 관 뚜껑, 작을수록 발 쪽(양철통 쪽)으로 내려옴. step16</summary>
+    public float LyingTilt { get; private set; } = LyingStartView.LidTilt;
+
+    /// <summary>마지막 보정에서 양철통 윗면이 정면 시선보다 몇 도 아래에 있는지. 재지 못했으면 NaN. 자동 점검용</summary>
+    public float TinTopBelowViewCenter { get; private set; } = float.NaN;
 
     /// <summary>헤드셋 추적 중인지(첫 보정이 끝났는지)</summary>
     public bool HeadCalibrated => headCalibrated;

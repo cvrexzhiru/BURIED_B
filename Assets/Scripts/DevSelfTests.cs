@@ -723,7 +723,7 @@ public static class DevSelfTests
         Finish(null);
     }
 
-    /// <summary>9d: step13 수정 — 누운 시점(시작하면 관 뚜껑을 올려다봄)과 불 타는 소리 크기.</summary>
+    /// <summary>9d: step13·16 — 누운 시점(시작하면 관 위쪽, 화면 아래쪽에 양철통 윗부분)과 불 타는 소리 크기.</summary>
     public static void RunLyingViewTests()
     {
         Report.Clear();
@@ -765,14 +765,25 @@ public static class DevSelfTests
             ControllerHandPoseBridge bridge = Object.FindFirstObjectByType<ControllerHandPoseBridge>();
             Check(bridge != null && bridge.HeadCalibrated, "헤드셋 시점 맞춤이 끝남", bridge != null ? (bridge.HeadCalibrated ? "맞춤" : "아직") : "ControllerHandPoseBridge 없음");
             if (bridge != null)
-                Check(bridge.LyingViewApplied, "누운 자세 적용(정면을 보면 관 뚜껑)", bridge.LyingViewApplied ? "적용" : "안 함(실제로 누워서 보정했거나 설정 끔)");
-            Check(angleFromUp < 45f, "지금 시선이 관 뚜껑 쪽을 봄(헤드셋 정면 기준)", $"{angleFromUp:F0}도");
+            {
+                Check(bridge.LyingViewApplied, "누운 자세 적용(정면을 보면 관 위쪽)", bridge.LyingViewApplied ? "적용" : "안 함(실제로 누워서 보정했거나 설정 끔)");
+                float below = bridge.TinTopBelowViewCenter;
+                Check(!float.IsNaN(below) && below > 10f && below < 45f, "step16 정면을 보면 양철통 윗부분이 화면 아래쪽에 보임(윗면이 시선 중심보다 10~45도 아래)",
+                    $"시선 높이 {bridge.LyingTilt:F0}도(90이면 뚜껑 정면), 양철통 윗면 {(float.IsNaN(below) ? "재지 못함" : $"{below:F0}도 아래")}");
+            }
+            // 헤드셋을 벗어 두면(책상 위) 시선이 아무 데나 향하므로 판정하지 않고 참고로만 남깁니다.
+            Report.AppendLine($"{Tag} 참고 — 지금 헤드셋 시선과 관 위쪽 사이 {angleFromUp:F0}도(쓰고 정면을 보면 약 54도, 고개를 돌리면 바뀜).");
         }
         else
         {
-            Check(hands != null && hands.isActiveAndEnabled && hands.CurrentPitch < -60f, "PC 시작 고개 각도가 위(뚜껑)를 봄",
-                hands != null ? $"{hands.CurrentPitch:F0}도(음수가 위)" : "PcSimulatorHandControls 없음");
-            Check(angleFromUp < 30f, "지금 시선이 관 뚜껑을 올려다봄(마우스를 움직이지 않았을 때)", $"{angleFromUp:F0}도");
+            float half = hands != null ? hands.HalfVerticalFov : 30f;
+            float below = hands != null ? hands.LyingTinTopBelowViewCenter : float.NaN;
+            Check(hands != null && hands.isActiveAndEnabled && !float.IsNaN(below) && below > 5f && below < half - 3f,
+                "step16 PC 시작 화면 아래쪽에 양철통 윗부분이 보임",
+                hands != null ? $"시작 고개 {hands.LyingStartPitchApplied:F0}도(-90이면 뚜껑 정면), 양철통 윗면 {(float.IsNaN(below) ? "재지 못함" : $"{below:F0}도 아래")}(화면 아래 끝 {half:F0}도)" : "PcSimulatorHandControls 없음");
+            Check(hands != null && Mathf.Abs(hands.CurrentPitch - hands.LyingStartPitchApplied) < 2f && hands.CurrentPitch < -10f,
+                "지금 고개 각도가 시작 각도 그대로(관 위쪽을 봄, 마우스를 움직이지 않았을 때)",
+                hands != null ? $"지금 {hands.CurrentPitch:F0}도, 시작 {hands.LyingStartPitchApplied:F0}도" : "-");
         }
 
         Finish(null);
