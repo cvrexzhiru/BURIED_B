@@ -68,8 +68,12 @@ public sealed class PcSimulatorHandControls : MonoBehaviour
     [Tooltip("양철통 윗면을 화면 가운데와 아래 끝 사이 어디에 둘지(0 = 가운데, 1 = 아래 끝). VR(Quest 3S)에서 30도/45도 ≈ 0.67과 같은 화면 구도입니다.")]
     [SerializeField, Range(0.2f, 0.95f)] private float lyingTinTopScreenFraction = 0.67f;
 
-    /// <summary>지금 시점 고개 각도(도, 음수가 위). 자동 점검용</summary>
+    /// <summary>지금 시점 고개 각도(도, 음수가 위). 자동 점검용. 시점 회전은 에디터 전용이라 빌드에서는 0</summary>
+#if UNITY_EDITOR
     internal float CurrentPitch => smoothedPitch;
+#else
+    internal float CurrentPitch => 0f;
+#endif
 
     /// <summary>마지막 시작 시점 맞춤에서 쓴 고개 각도(도, 음수가 위). 자동 점검용</summary>
     internal float LyingStartPitchApplied { get; private set; } = float.NaN;
