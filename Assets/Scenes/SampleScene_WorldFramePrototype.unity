@@ -1417,35 +1417,42 @@ MonoBehaviour:
   - {fileID: 274640551}
   openTopMeshes:
   - {fileID: 430681779}
-  hitsToBreak: 4
+  breakAfterHits: 6
   crackMaterial: {fileID: 2100000, guid: 3273a06b47e473340b7a18d67d87a4cb, type: 2}
   lightLeakMaterial: {fileID: 2100000, guid: d0f95c253a45c7f44a0da1c74d1c4bde, type: 2}
-  crackStrands: 7
-  crackLength: {x: 0.08, y: 0.2}
-  crackGrowthPerHit: 0.25
-  crackWidth: 0.012
-  crackBranches: 1
   surfaceOffset: 0.003
-  glowFromHit: 1
-  glowBrightness: {x: 0.35, y: 1}
-  crackLight: 1
-  crackLightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
-  crackLightIntensity: {x: 0.6, y: 2.5}
-  crackLightRange: 0.7
+  grainCrackLength: {x: 0.18, y: 0.32}
+  grainCrackGrowth: {x: 0.06, y: 0.12}
+  crackStartGap: 0.004
+  crackGapPerHit: 0.003
+  crackMaxGap: 0.02
+  freshWoodRimWidth: 0.006
+  crossCracksPerHit: {x: 1, y: 2}
+  hopToNeighborChance: 0.55
+  reuseCrackDistance: 0.07
+  liftedSplinters: 3
+  texturePlanksPerTile: 12
   splintersPerHit: 3
   splinterLifetime: 3
   lidShake: 0.008
   lidShakeDuration: 0.18
+  sagStartHit: 4
+  sagStepPerHit: 0.009
+  sagLimit: 0.025
+  sagTime: 0.3
   pieceColumns: 2
   pieceRows: 4
   pieceThickness: 0.02
   pieceMaterial: {fileID: 0}
   pieceSpeed: 3
   pieceLifetime: 4
+  plankPieces: 1
+  plankColumns: 5
+  plankSegments: 3
   breakLight: {fileID: 1058711666}
   breakLightIntensity: 8
   breakLightRampTime: 0.5
-  escapeDelay: 0.8
+  escapeDelaySeconds: 3
   audioSource: {fileID: 0}
   hitClip: {fileID: 0}
   breakClip: {fileID: 0}
@@ -6753,6 +6760,10 @@ MonoBehaviour:
   oxygenManager: {fileID: 1227754344}
   oxygenDrainWhileLit: 0.1
   toggleAction: {fileID: -4813529579422048556, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
+  strikeBeforeIgnite: 1
+  strikeCount: 2
+  strikeSpacing: 0.33
+  igniteAfterLastStrike: 0.07
 --- !u!114 &631489549
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7037,6 +7048,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PcSimulatorHandControls
   playArea: {fileID: 430681784}
   boundaryMargin: 0.02
+  blockObstacles: 1
+  resolveRestOverlap: 1
   handBoundaryClearance: 0.01
   forearmBoundaryRadius: 0.03
   handMoveSpeed: 0.3
@@ -7064,6 +7077,9 @@ MonoBehaviour:
   maximumYaw: 80
   minimumPitch: -115
   maximumPitch: 45
+  lyingStartPitch: -85
+  lyingStartShowsTinCan: 1
+  lyingTinTopScreenFraction: 0.67
 --- !u!114 &659014444
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7082,6 +7098,7 @@ MonoBehaviour:
   applyRotation: 1
   controllerToWristOffset: {x: 0, y: 0, z: 0}
   keepInsideCoffin: 1
+  blockObstacles: 1
   coffinInterior: {fileID: 0}
   headWallMargin: 0.08
   handWallMargin: 0.05
@@ -7098,6 +7115,10 @@ MonoBehaviour:
   simulatorSwingDownTime: 0.2
   recalibrateOnWakeUp: 1
   recalibrateOnRecenter: 1
+  lyingView: 0
+  physicallyLyingAngle: 50
+  lyingViewShowsTinCan: 1
+  lyingTinTopBelowCenter: 30
   overrideVrNearClipPlane: 1
   vrNearClipPlane: 0.03
 --- !u!1 &659317676
@@ -8518,6 +8539,9 @@ MonoBehaviour:
   maxOxygen: 100
   decayRate: 0.33333334
   depleteOnStart: 0
+  useTimeLimit: 1
+  unlitTimeLimitSeconds: 240
+  litDrainMultiplier: 2
   enableDebugLogging: 0
   debugLogInterval: 1
   onOxygenChanged:
@@ -8777,7 +8801,7 @@ MonoBehaviour:
   lighterInteraction: {fileID: 631489546}
   startAction: {fileID: -8583678101785536446, guid: 8ef9d55a4bf64ae18b7d0bd7a8705e15, type: 3}
   textSettings: {fileID: 1441389989}
-  titleText: BURIED
+  titleText: Escape Coffin
   promptText: 'Pull the trigger to start
 
     (PC: Enter)'
@@ -8786,7 +8810,7 @@ MonoBehaviour:
   textColor: {r: 0.85, g: 0.82, b: 0.75, a: 1}
   useTitleMenu: 1
   titleMenu: {fileID: 0}
-  failAutoReturnDelay: 8
+  failReturnDelay: 6
   escapeAutoReturnDelay: 20
   returnPrompt: 'Pull the trigger to return to title
 
@@ -8794,6 +8818,11 @@ MonoBehaviour:
   returnPromptKorean: "\uD2B8\uB9AC\uAC70\uB97C \uB2F9\uACA8 \uD0C0\uC774\uD2C0\uB85C\n(PC:
     Enter)"
   restartDelay: 4
+  failTitle: FAILED TO ESCAPE
+  failTitleKorean: "\uD0C8\uCD9C \uC2E4\uD328"
+  failTextColor: {r: 0.78, g: 0.16, b: 0.12, a: 1}
+  failMessageFallbackDelay: 3
+  failInputDelay: 1.5
   escapeFlashColor: {r: 1, g: 0.97, b: 0.9, a: 1}
   escapeFlashDuration: 1.5
   escapeRevealDuration: 1
@@ -8806,6 +8835,8 @@ MonoBehaviour:
     (PC: Enter)'
   escapePromptKorean: "\uD2B8\uB9AC\uAC70\uB97C \uB2F9\uACA8 \uB2E4\uC2DC \uC2DC\uC791\n(PC:
     Enter)"
+  escapeSoundFadeTime: 1.2
+  escapeSoundFadeDelay: 0.3
   devSkipIntroInEditor: 0
 --- !u!114 &1441389985
 MonoBehaviour:
@@ -8980,6 +9011,8 @@ MonoBehaviour:
   gameFlow: {fileID: 1441389984}
   targetCamera: {fileID: 0}
   startFraction: 0.35
+  startBySeconds: 1
+  startSecondsRemaining: 20
   fullFraction: 0.03
   responseTime: 1.5
   recoverTime: 1.2
